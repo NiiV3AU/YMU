@@ -21,3 +21,11 @@ nuitka_build.log
 .coverage
 htmlcov/
 *.tmp
+
+# Compiled native extension and build artifacts
+build/
+*.egg-info/
+src/**/*.pyd
+src/**/*.exp
+src/**/*.lib
+*.obj

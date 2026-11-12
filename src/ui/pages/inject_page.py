@@ -1,9 +1,10 @@
 # inject_page.py - Handles launcher selection, game startup, and DLL injection.
 import logging
 import os
+import threading
 import time
-import webbrowser
-from typing import TYPE_CHECKING, cast
+from enum import StrEnum
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QSize, Qt, QTimer, Signal, Slot
 from PySide6.QtWidgets import (
@@ -17,10 +18,16 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core import menu_modes, process_manager
+from core import process_manager
 from core.config import get_config
 from core.menu_modes import MenuMode
+from core.models import ProcessScanResult, TaskContext
 from core.paths import YMU_DLL_DIR, resource_path
+from ui.pages.inject_error_mapper import (
+    map_injection_error,
+    map_launch_error,
+)
+from ui.styles.tokens import DARK_PALETTE, LIGHT_PALETTE
 from ui.utils import (
     adjust_combobox_to_contents,
     play_success_sound,
@@ -32,21 +39,29 @@ from ui.widgets.notifications import NotificationManager
 
 if TYPE_CHECKING:
     from core.worker_manager import WorkerManager
+    from ui.app_bus import AppBus
     from ui.i18n.localization_manager import LocalizationManager
-    from ui.main_window import MainWindow
     from ui.styles.theme_manager import ThemeManager
 
 logger = logging.getLogger(__name__)
 
 
+class InjectState(StrEnum):
+    IDLE = "IDLE"
+    LAUNCHING = "LAUNCHING"
+    APP_RUNNING = "APP_RUNNING"
+    INJECTING = "INJECTING"
+    INJECTED = "INJECTED"
+
+
 class InjectPage(QWidget):
     injection_active_changed = Signal(bool)
 
-    STATE_IDLE = "IDLE"
-    STATE_LAUNCHING = "LAUNCHING"
-    STATE_APP_RUNNING = "APP_RUNNING"
-    STATE_INJECTING = "INJECTING"
-    STATE_INJECTED = "INJECTED"
+    STATE_IDLE = InjectState.IDLE
+    STATE_LAUNCHING = InjectState.LAUNCHING
+    STATE_APP_RUNNING = InjectState.APP_RUNNING
+    STATE_INJECTING = InjectState.INJECTING
+    STATE_INJECTED = InjectState.INJECTED
 
     # If GTA V never appears within this many seconds of launching (the user
     # closed it, or it crashed during load), stop waiting and re-enable the
@@ -68,12 +83,14 @@ class InjectPage(QWidget):
         loc_manager: "LocalizationManager",
         get_mode,
         parent: QWidget | None = None,
+        app_bus: "AppBus | None" = None,
     ):
         super().__init__(parent)
         self.theme_manager = theme_manager
         self.worker_manager = worker_manager
         self.loc_manager = loc_manager
         self.get_mode = get_mode
+        self.app_bus = app_bus
 
         self.gta_pid = None
         self._state = self.STATE_IDLE
@@ -89,8 +106,8 @@ class InjectPage(QWidget):
             "",
             theme_manager=self.theme_manager,
             icon_path=resource_path(os.path.join("assets", "icons", "circle-help.svg")),
-            color_normal=("#8B8B8B", "#777777"),
-            color_hover=("#E0E0E0", "#121212"),
+            color_normal=(DARK_PALETTE.text_muted, LIGHT_PALETTE.text_muted),
+            color_hover=(DARK_PALETTE.text_primary, LIGHT_PALETTE.text_primary),
         )
         self.info_button.setObjectName("InfoButton")
 
@@ -193,6 +210,9 @@ class InjectPage(QWidget):
         self.process_checker_timer.setInterval(1000)
         self.process_checker_timer.timeout.connect(self._run_process_check)
 
+        if self.app_bus is not None:
+            self.app_bus.gta_dir_changed.connect(self._rebuild_launcher_options)
+
     def showEvent(self, event):
         """Called every time the page becomes visible."""
         super().showEvent(event)
@@ -212,7 +232,7 @@ class InjectPage(QWidget):
         custom GTA V install directory is configured. The last saved selection is
         restored when still valid; an invalid one (e.g. 'custom' after the path
         was cleared) is discarded and the placeholder is shown instead."""
-        saved = get_config().get("inject.launcher")
+        saved = get_config().get_launcher()
         combo = self.launcher_select
 
         combo.blockSignals(True)
@@ -223,7 +243,7 @@ class InjectPage(QWidget):
         combo.addItem("Steam", self.LAUNCHER_STEAM)
         combo.addItem("Epic Games", self.LAUNCHER_EPIC)
         combo.addItem("Rockstar Games", self.LAUNCHER_ROCKSTAR)
-        if get_config().get("paths.gta_dir"):
+        if get_config().get_gta_dir():
             combo.addItem(
                 self.loc_manager.tr("Inject.Launcher.CustomPath", "Custom Path"),
                 self.LAUNCHER_CUSTOM,
@@ -238,6 +258,9 @@ class InjectPage(QWidget):
         combo.blockSignals(False)
 
     def _notify(self, title: str, message: str, **kwargs):
+        if self.app_bus is not None:
+            self.app_bus.notify(title, message, **kwargs)
+            return
         win = self.window()
         mgr = getattr(win, "notification_manager", None)
         if isinstance(mgr, NotificationManager):
@@ -329,7 +352,7 @@ class InjectPage(QWidget):
             self._edition_dll_name = mode.dll_name.removesuffix(".dll")
             self._dll_paths[self._edition_dll_name] = mode_dll_path
 
-        custom_dll = get_config().get("paths.custom_dll")
+        custom_dll = get_config().get_custom_dll()
         if custom_dll:
             if os.path.isfile(custom_dll):
                 self._warned_missing_custom_dll = False
@@ -383,7 +406,7 @@ class InjectPage(QWidget):
             self.inject_button.setToolTip("")
             # Restore the saved choice (edition vs custom) when it is still
             # available; otherwise fall back to the edition DLL.
-            saved_choice = get_config().get("inject.dll_choice")
+            saved_choice = get_config().get_dll_choice()
             if saved_choice == "custom" and self._custom_dll_name in self._dll_paths:
                 self.dll_select.setCurrentText(self._custom_dll_name)
             elif self._edition_dll_name in self._dll_paths:
@@ -492,98 +515,47 @@ class InjectPage(QWidget):
         # widgets or the live mode.
         launcher = self.launcher_select.currentData()
         mode = self.get_mode()
-        custom_dir = get_config().get("paths.gta_dir")
+        custom_dir = get_config().get_gta_dir()
         self.worker_manager.run_task(
             self._launch_game_logic,
             launcher,
             mode,
             custom_dir,
+            context=TaskContext(mode_key=mode.key),
             on_finished=self.on_launch_attempt_finished,
             on_error=self.on_task_error,
         )
 
     def _start_game_from_dir(self, path: str, mode: MenuMode) -> str:
-        """Finds the edition's launch executable inside `path` and starts it.
-        PlayGTAV.exe is the normal launcher shim; the direct edition executable
-        is the fallback for exotic installs."""
-        executable_path = next(
-            (
-                os.path.join(path, exe)
-                for exe in mode.launch_executables
-                if os.path.exists(os.path.join(path, exe))
-            ),
-            None,
-        )
-        if not executable_path:
-            logger.error(f"Executable not found at '{path}'")
-            raise FileNotFoundError("no_exe_found", path)
-        try:
-            os.startfile(executable_path)
-            return "Success"
-        except OSError as e:
-            logger.exception(f"Failed to start {executable_path}")
-            raise RuntimeError("launch_failed") from e
+        """Finds the edition's launch executable inside `path` and starts it."""
+        from core.game.launcher import start_game_from_dir
+
+        return start_game_from_dir(path, mode)
 
     def _launch_game_logic(self, launcher: str, mode: MenuMode, custom_dir: str | None):
         """Contains the actual logic for launching the game for a given
         edition. `launcher` is a stable key (see LAUNCHER_* constants)."""
-        mode_key = getattr(mode, "key", str(mode))
-        try:
-            logger.info(
-                f"Attempting to launch {mode.display_name} via '{launcher}' launcher."
-            )
+        from core.game.launcher import launch_game
 
-            if launcher == self.LAUNCHER_STEAM:
-                uri = mode.steam_uri
-            elif launcher == self.LAUNCHER_EPIC:
-                uri = menu_modes.EPIC_LAUNCH_URI
-            else:
-                uri = None
-
-            if uri:
-                try:
-                    webbrowser.open(uri)
-                    logger.info(f"Successfully sent launch command to '{launcher}'.")
-                    return f"Launch command sent to {launcher}."
-                except Exception as e:
-                    logger.exception(f"Failed to open URI for {launcher}")
-                    raise RuntimeError(f"Could not send command to {launcher}.") from e
-
-            elif launcher == self.LAUNCHER_ROCKSTAR:
-                path = menu_modes.get_install_dir(mode)
-                if not path:
-                    logger.error("Could not find Rockstar Games installation path.")
-                    raise FileNotFoundError("no_rockstar_path")
-                return self._start_game_from_dir(path, mode)
-
-            elif launcher == self.LAUNCHER_CUSTOM:
-                if not custom_dir or not os.path.isdir(custom_dir):
-                    logger.error(
-                        "The custom GTA V path is not set or no longer exists."
-                    )
-                    raise FileNotFoundError("custom_path_invalid")
-                return self._start_game_from_dir(custom_dir, mode)
-
-            else:
-                logger.error(
-                    f"Logic Error: Attempted to launch with unhandled launcher: {launcher}"
-                )
-                raise ValueError(f"Internal Error: Unhandled launcher {launcher}")
-        except Exception as e:
-            setattr(e, "mode_key", mode_key)  # noqa: B010
-            raise
+        return launch_game(launcher, mode, custom_dir)
 
     @Slot(str)
     def on_launch_attempt_finished(self, result: str):
         """Callback for when the game launch task finishes."""
         logger.info(f"Launch attempt finished with result: {result}")
-        win = self.window()
-        if win:
-            settings_page = getattr(win, "settings_page", None)
-            if settings_page:
-                cached_dirs = getattr(settings_page, "_cached_gta_dir", None)
-                if isinstance(cached_dirs, dict):
-                    cached_dirs.clear()
+        from core.game.launcher import invalidate_gta_dir_cache
+
+        invalidate_gta_dir_cache()
+        if self.app_bus is not None:
+            self.app_bus.gta_dir_changed.emit()
+        else:
+            win = self.window()
+            if win:
+                settings_page = getattr(win, "settings_page", None)
+                if settings_page:
+                    cached_dirs = getattr(settings_page, "_cached_gta_dir", None)
+                    if isinstance(cached_dirs, dict):
+                        cached_dirs.clear()
 
     @Slot(Exception)
     def _on_process_scan_error(self, e: Exception) -> None:
@@ -621,6 +593,7 @@ class InjectPage(QWidget):
             current_mode.target_executables,
             candidate_dlls,
             scan_serial,
+            context=TaskContext(mode_key=current_mode_key),
             on_finished=self.update_inject_button_status,
             on_error=self._on_process_scan_error,
         )
@@ -631,7 +604,7 @@ class InjectPage(QWidget):
         executables: tuple[str, ...],
         candidate_dlls: tuple[str, ...] = (),
         scan_serial: int = 0,
-    ) -> tuple[str, int | None, bool | None, int]:
+    ) -> ProcessScanResult:
         # Distinguish "no game running" from a failed process enumeration;
         # the worker error path leaves the UI state untouched.
         pid = process_manager.find_gta_pid(executables, raise_on_error=True)
@@ -650,15 +623,20 @@ class InjectPage(QWidget):
                 if loaded is None:
                     # Unverifiable is not the same as confirmed absent.
                     is_injected = None
-        return mode_key, pid, is_injected, scan_serial
+        return ProcessScanResult(mode_key, pid, is_injected, scan_serial)
 
     @Slot(object)
     def update_inject_button_status(self, result: object) -> None:
-        if not (isinstance(result, tuple) and len(result) == 4):
+        if isinstance(result, ProcessScanResult):
+            mode_key = result.mode_key
+            raw_pid = result.pid
+            raw_injected = result.is_injected
+            raw_serial = result.scan_serial
+        elif isinstance(result, tuple) and len(result) == 4:
+            mode_key, raw_pid, raw_injected, raw_serial = result
+        else:
             logger.warning("Ignoring malformed process scan result: %r", result)
             return
-
-        mode_key, raw_pid, raw_injected, raw_serial = result
         if not isinstance(raw_serial, int) or isinstance(raw_serial, bool):
             logger.warning(
                 "Ignoring process scan result without a valid serial: %r", result
@@ -794,6 +772,8 @@ class InjectPage(QWidget):
             target_pid,
             target_dll,
             target_mode_key,
+            context=TaskContext(mode_key=target_mode_key),
+            pass_cancel_event=True,
             on_finished=self.on_injection_complete,
             on_error=self.on_task_error,
         )
@@ -848,29 +828,38 @@ class InjectPage(QWidget):
 
         clicked = box.clickedButton()
         if clicked is learn:
-            cast("MainWindow", self.window()).show_risks_page()
+            if self.app_bus is not None:
+                self.app_bus.navigate("risks")
+            else:
+                win = self.window()
+                from ui.main_window import MainWindow
+
+                if isinstance(win, MainWindow):
+                    win.show_risks_page()
             return False
         return clicked is proceed
 
     def _inject_logic(
-        self, pid: int, dll_to_inject: str, mode_key: str
+        self,
+        pid: int,
+        dll_to_inject: str,
+        mode_key: str,
+        cancel_event: threading.Event | None = None,
     ) -> tuple[str, str]:
         """Contains the actual logic for injecting the DLL."""
-        try:
-            if pid is None or not process_manager.is_process_running(pid):
-                raise process_manager.InjectionError("process_gone")
+        if pid is None or not process_manager.is_process_running(pid):
+            raise process_manager.InjectionError("process_gone", mode_key=mode_key)
 
-            if not dll_to_inject:
-                raise process_manager.InjectionError("dll_missing")
+        if not dll_to_inject:
+            raise process_manager.InjectionError("dll_missing", mode_key=mode_key)
 
-            success = process_manager.inject_dll(pid, dll_to_inject)
+        success = process_manager.inject_dll(
+            pid, dll_to_inject, cancel_event=cancel_event
+        )
 
-            if success:
-                return mode_key, dll_to_inject
-            raise process_manager.InjectionError("unknown")
-        except Exception as e:
-            setattr(e, "mode_key", mode_key)  # noqa: B010
-            raise
+        if success:
+            return mode_key, dll_to_inject
+        raise process_manager.InjectionError("unknown", mode_key=mode_key)
 
     @Slot(object)
     def on_injection_complete(self, result: object):
@@ -934,10 +923,10 @@ class InjectPage(QWidget):
             icon_type="success",
         )
 
-        if get_config().get("inject.sound_feedback", True):
+        if get_config().get_sound_feedback():
             play_success_sound()
 
-        if get_config().get("inject.auto_close", False):
+        if get_config().get_auto_close():
             logger.info("Auto-close is enabled. Closing YMU in 1.5 seconds...")
             QTimer.singleShot(1500, self._auto_close_app)
 
@@ -949,41 +938,14 @@ class InjectPage(QWidget):
 
     def _launch_error_message(self, error: Exception) -> str | None:
         """Translates launch-specific semantic exceptions on the GUI thread."""
-        tr = self.loc_manager.tr
-        if isinstance(error, FileNotFoundError):
-            args = error.args
-            if args:
-                code = args[0]
-                if code == "no_exe_found":
-                    path = args[1] if len(args) > 1 else ""
-                    return tr(
-                        "Inject.Error.NoExeFound", "Executable not found at '{0}'"
-                    ).format(path)
-                if code == "no_rockstar_path":
-                    return tr(
-                        "Inject.Error.NoRockstarPath",
-                        "Could not find Rockstar Games installation path.",
-                    )
-                if code == "custom_path_invalid":
-                    return tr(
-                        "Inject.Error.CustomPathInvalid",
-                        "The custom GTA V path is not set or no longer exists.\n"
-                        "Set it again on the Settings page.",
-                    )
-        if (
-            isinstance(error, RuntimeError)
-            and len(error.args) > 0
-            and error.args[0] == "launch_failed"
-        ):
-            return tr(
-                "Inject.Error.LaunchFailed",
-                "Error launching game. See logs for details.",
-            )
-        return None
+        return map_launch_error(error, self.loc_manager)
 
     @Slot(Exception)
     def on_task_error(self, error: Exception):
-        err_mode = getattr(error, "mode_key", None)
+        actual_error = getattr(error, "cause", error)
+        err_mode = getattr(error, "mode_key", None) or getattr(
+            actual_error, "mode_key", None
+        )
         if err_mode and err_mode != self.get_mode().key:
             logger.warning(
                 f"Task failed for mode '{err_mode}', but active mode is '{self.get_mode().key}'. Discarding stale error state."
@@ -994,22 +956,27 @@ class InjectPage(QWidget):
                 )
             return
 
-        logger.error(f"A task failed in the background: {error}")
+        logger.error(f"A task failed in the background: {actual_error}")
         if self.gta_pid:
             self._set_state(self.STATE_APP_RUNNING)
         else:
             self._set_state(self.STATE_IDLE)
-        if isinstance(error, process_manager.InjectionError):
-            title, message, duration = self._injection_error_message(error)
+        if isinstance(actual_error, process_manager.InjectionError):
+            title, message, duration = self._injection_error_message(actual_error)
             win = self.window()
             action_text = None
             action_callback = None
-            if error.reason in ("dll_missing", "module_not_found", "not_a_dll"):
+            if actual_error.reason in ("dll_missing", "module_not_found", "not_a_dll"):
                 # A fresh download fixes a missing/incomplete/wrong DLL.
                 action_text = self.loc_manager.tr(
                     "Inject.Error.RedownloadAction", "Re-download DLL"
                 )
-                if win and hasattr(win, "show_download_page"):
+                if self.app_bus is not None:
+                    bus = self.app_bus
+
+                    def action_callback() -> None:
+                        bus.navigate("download")
+                elif win and hasattr(win, "show_download_page"):
                     action_callback = win.show_download_page
             self._notify(
                 title,
@@ -1020,7 +987,9 @@ class InjectPage(QWidget):
                 action_callback=action_callback,
             )
             return
-        if isinstance(error, PermissionError) or "Access Denied" in str(error):
+        if isinstance(actual_error, PermissionError) or "Access Denied" in str(
+            actual_error
+        ):
             if process_manager.is_admin():
                 # Already elevated — admin rights are not the problem, so a
                 # "Restart as Admin" loop (issue #17) would never resolve it.
@@ -1053,7 +1022,7 @@ class InjectPage(QWidget):
                 action_callback=restart_as_admin,
             )
             return
-        launch_msg = self._launch_error_message(error)
+        launch_msg = self._launch_error_message(actual_error)
         if launch_msg:
             self._notify(
                 self.loc_manager.tr("Common.Error", "Launch Error"),
@@ -1063,7 +1032,7 @@ class InjectPage(QWidget):
             return
         self._notify(
             self.loc_manager.tr("Common.Error", "An Error Occurred"),
-            str(error),
+            str(actual_error),
             icon_type="error",
         )
 
@@ -1071,84 +1040,4 @@ class InjectPage(QWidget):
         self, error: "process_manager.InjectionError"
     ) -> tuple[str, str, int]:
         """Maps a classified injection failure to (title, message, duration_ms)."""
-        tr = self.loc_manager.tr
-        reason = getattr(error, "reason", "unknown")
-        if reason == "module_not_found":
-            return (
-                tr("Inject.Error.ModuleNotFoundTitle", "Injection Failed"),
-                tr(
-                    "Inject.Error.ModuleNotFound",
-                    "GTA V could not load the YimMenu DLL — it may be incomplete "
-                    "or missing a dependency.\n"
-                    "Re-download it on the Download page. If it keeps failing, "
-                    "install the latest Microsoft Visual C++ Redistributable (x64).",
-                ),
-                12000,
-            )
-        if reason == "dll_missing":
-            return (
-                tr("Inject.Error.DllMissingTitle", "DLL Not Found"),
-                tr(
-                    "Inject.Error.DllMissing",
-                    "The menu DLL wasn't found on disk.\n"
-                    "Your antivirus may have quarantined it — YimMenu is often "
-                    "flagged. Add an exclusion, then re-download it on the "
-                    "Download page.",
-                ),
-                12000,
-            )
-        if reason == "not_a_dll":
-            return (
-                tr("Inject.Error.NotADllTitle", "Not a Valid DLL"),
-                tr(
-                    "Inject.Error.NotADll",
-                    "The selected file isn't a valid Windows DLL.\n"
-                    "Pick the correct YimMenu DLL, or use YMU's built-in "
-                    "download to get the right one.",
-                ),
-                10000,
-            )
-        if reason == "bad_architecture":
-            return (
-                tr("Inject.Error.BadArchTitle", "Incompatible DLL"),
-                tr(
-                    "Inject.Error.BadArch",
-                    "GTA V needs a 64-bit YimMenu DLL, but the selected DLL "
-                    "isn't compatible.\n"
-                    "Use the official DLL for your edition — both Legacy and "
-                    "Enhanced are 64-bit.",
-                ),
-                10000,
-            )
-        if reason == "process_gone":
-            return (
-                tr("Inject.Error.ProcessGoneTitle", "Game Closed"),
-                tr(
-                    "Inject.Error.ProcessGone",
-                    "GTA V closed before injection finished.\n"
-                    "Start the game, wait for it to finish loading, then try again.",
-                ),
-                8000,
-            )
-        if reason in ("module_not_loaded", "verification_failed"):
-            return (
-                tr(
-                    "Inject.Error.VerificationFailedTitle",
-                    "Injection Unconfirmed",
-                ),
-                tr(
-                    "Inject.Error.VerificationFailed",
-                    "The DLL injection was triggered, but the module could not be verified in GTA V's memory.\n\n"
-                    "This usually happens when BattlEye is active, an antivirus blocked it, or the game crashed.",
-                ),
-                12000,
-            )
-        return (
-            tr("Common.Error", "Injection Failed"),
-            tr(
-                "Inject.Error.Unknown",
-                "Injection failed for an unexpected reason.\n"
-                "See ymu.log for the full error.\n\nDetails: {0}",
-            ).format(getattr(error, "detail", "") or str(error)),
-            10000,
-        )
+        return map_injection_error(error, self.loc_manager)

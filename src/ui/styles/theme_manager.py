@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QApplication
 
 from core.config import get_config
 from core.paths import resource_path
+from ui.styles.tokens import ThemePalette, get_theme_palette
 from ui.utils import update_app_icon
 
 logger = logging.getLogger(__name__)
@@ -66,7 +67,7 @@ class ThemeManager(QObject):
             "light": light_raw.replace("{ASSET_PATH}", self.asset_path),
         }
         self.config = get_config()
-        theme_val = str(self.config.get("theme", "dark")).lower()
+        theme_val = self.config.get_theme().lower()
         if theme_val not in self.themes:
             logger.warning(
                 f"Unknown theme '{theme_val}' in config; falling back to 'dark'."
@@ -75,8 +76,13 @@ class ThemeManager(QObject):
             self.config.set("theme", "dark")
         self.current_theme = theme_val
 
+    @property
+    def palette_tokens(self) -> ThemePalette:
+        """Returns the typed ThemePalette for the currently active theme."""
+        return get_theme_palette(self.current_theme)
+
     def _get_border_color(self, theme: str) -> str:
-        return "#333333" if theme == "dark" else "#E3E6EA"
+        return get_theme_palette(theme).border
 
     def get_stylesheet(self, theme: str) -> str:
         """Returns the full stylesheet for the given theme, appending RTL overrides if active."""

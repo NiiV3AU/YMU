@@ -4,9 +4,14 @@
 import logging
 import threading
 from collections.abc import Callable
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal, Slot
+
+from core.models import ContextualError
+
+if TYPE_CHECKING:
+    from core.models import TaskContext
 
 logger = logging.getLogger(__name__)
 
@@ -31,9 +36,13 @@ class Worker(QRunnable):
         self,
         target: Callable,
         *args,
+        context: "TaskContext | None" = None,
         pass_progress: bool = False,
+        pass_cancel_event: bool = False,
+        cancel_event: threading.Event | None = None,
         cleanup_callback: Callable[[], None] | None = None,
         exclusive_key: str | None = None,
+        owner_token: int | None = None,
         manager: "WorkerManager | None" = None,
         **kwargs,
     ):
@@ -41,9 +50,13 @@ class Worker(QRunnable):
         self.target = target
         self.args = args
         self.kwargs = kwargs
+        self.context = context
         self.pass_progress = pass_progress
+        self.pass_cancel_event = pass_cancel_event
+        self.cancel_event = cancel_event or (context.cancel_event if context else None)
         self.cleanup_callback = cleanup_callback
         self.exclusive_key = exclusive_key
+        self.owner_token = owner_token
         self.manager = manager
         self.signals = WorkerSignals(exclusive_key=exclusive_key)
         self.setAutoDelete(True)
@@ -55,6 +68,10 @@ class Worker(QRunnable):
             call_kwargs = dict(self.kwargs)
             if self.pass_progress:
                 call_kwargs["progress_signal"] = self.signals.progress
+            if self.pass_cancel_event:
+                call_kwargs["cancel_event"] = self.cancel_event or (
+                    self.manager.shutdown_event if self.manager else None
+                )
             result = self.target(*self.args, **call_kwargs)
             try:
                 self.signals.finished.emit(result)
@@ -63,8 +80,17 @@ class Worker(QRunnable):
         except Exception as e:
             target_name = getattr(self.target, "__name__", repr(self.target))
             logger.exception(f"Exception in worker thread for target {target_name}")
+            err_to_emit: Exception = e
+            if (
+                self.context is not None
+                and not isinstance(e, ContextualError)
+                and getattr(e, "mode_key", None) is None
+            ):
+                err_to_emit = ContextualError(
+                    e, mode_key=self.context.mode_key, seq=self.context.seq
+                )
             try:
-                self.signals.error.emit(e)
+                self.signals.error.emit(err_to_emit)
             except RuntimeError:
                 pass
         except BaseException as e:
@@ -81,7 +107,9 @@ class Worker(QRunnable):
             raise
         finally:
             if self.manager is not None and self.exclusive_key is not None:
-                self.manager._release_exclusive_key(self.exclusive_key)
+                self.manager._release_exclusive_key(
+                    self.exclusive_key, owner_token=self.owner_token
+                )
             if self.cleanup_callback:
                 try:
                     self.cleanup_callback()
@@ -96,6 +124,7 @@ class WorkerManager(QObject):
         super().__init__(parent)
         self._pool = QThreadPool()
         self._pool.setMaxThreadCount(max_threads)
+        self._shutdown_event = threading.Event()
         # Keep a strong reference to each WorkerSignals until its task ends,
         # otherwise autoDelete could collect it while a queued signal is in
         # flight.
@@ -105,22 +134,36 @@ class WorkerManager(QObject):
         # Guards run_exclusive keys so a duplicate task (e.g. a timer-driven
         # process scan) is skipped while one is already running.
         self._active_keys: set[str] = set()
+        self._key_owners: dict[str, int] = {}
+        self._next_key_token: int = 0
         self._keys_lock = threading.Lock()
         self._is_shutting_down = False
         self._shutdown_budget_ms = 5000
         logger.info(f"WorkerManager initialized with a pool of {max_threads} threads.")
 
-    def _release_exclusive_key(self, key: str) -> None:
+    @property
+    def shutdown_event(self) -> threading.Event:
+        """Cooperative cancellation event set when cleanup/shutdown begins."""
+        return self._shutdown_event
+
+    def _release_exclusive_key(self, key: str, owner_token: int | None = None) -> None:
         with self._keys_lock:
+            if owner_token is not None and self._key_owners.get(key) != owner_token:
+                return
             self._active_keys.discard(key)
+            self._key_owners.pop(key, None)
 
     def run_task(
         self,
         target: Callable,
         *args,
+        context: "TaskContext | None" = None,
         pass_progress: bool = False,
+        pass_cancel_event: bool = False,
+        cancel_event: threading.Event | None = None,
         cleanup_callback: Callable[[], None] | None = None,
         exclusive_key: str | None = None,
+        owner_token: int | None = None,
         on_finished: Callable[[Any], None] | None = None,
         on_error: Callable[[Exception], None] | None = None,
         on_progress: Callable[[int], None] | None = None,
@@ -131,7 +174,7 @@ class WorkerManager(QObject):
         if self._is_shutting_down:
             logger.warning("WorkerManager is shutting down; refusing new task.")
             if exclusive_key is not None:
-                self._release_exclusive_key(exclusive_key)
+                self._release_exclusive_key(exclusive_key, owner_token=owner_token)
             if cleanup_callback:
                 try:
                     cleanup_callback()
@@ -143,9 +186,13 @@ class WorkerManager(QObject):
         worker = Worker(
             target,
             *args,
+            context=context,
             pass_progress=pass_prog,
+            pass_cancel_event=pass_cancel_event,
+            cancel_event=cancel_event,
             cleanup_callback=cleanup_callback,
             exclusive_key=exclusive_key,
+            owner_token=owner_token,
             manager=self,
             **kwargs,
         )
@@ -165,7 +212,14 @@ class WorkerManager(QObject):
         signals.finished.connect(self._on_worker_finished, conn)
         signals.error.connect(self._on_worker_error, conn)
 
-        self._pool.start(worker)
+        try:
+            self._pool.start(worker)
+        except Exception:
+            with self._signals_lock:
+                self._active_signals.discard(signals)
+            if exclusive_key is not None:
+                self._release_exclusive_key(exclusive_key, owner_token=owner_token)
+            raise
         return True
 
     def run_exclusive(
@@ -173,7 +227,10 @@ class WorkerManager(QObject):
         key: str,
         target: Callable,
         *args,
+        context: "TaskContext | None" = None,
         pass_progress: bool = False,
+        pass_cancel_event: bool = False,
+        cancel_event: threading.Event | None = None,
         on_finished: Callable[[Any], None] | None = None,
         on_error: Callable[[Exception], None] | None = None,
         on_progress: Callable[[int], None] | None = None,
@@ -191,13 +248,20 @@ class WorkerManager(QObject):
             if key in self._active_keys:
                 logger.debug(f"Skipping exclusive task '{key}' — already running.")
                 return False
+            self._next_key_token += 1
+            owner_token = self._next_key_token
             self._active_keys.add(key)
+            self._key_owners[key] = owner_token
 
         return self.run_task(
             target,
             *args,
+            context=context,
             pass_progress=pass_progress,
+            pass_cancel_event=pass_cancel_event,
+            cancel_event=cancel_event,
             exclusive_key=key,
+            owner_token=owner_token,
             on_finished=on_finished,
             on_error=on_error,
             on_progress=on_progress,
@@ -208,16 +272,12 @@ class WorkerManager(QObject):
     def _on_worker_finished(self, result: object) -> None:
         sender = self.sender()
         if isinstance(sender, WorkerSignals):
-            if sender.exclusive_key:
-                self._release_exclusive_key(sender.exclusive_key)
             self._release_signals(sender)
 
     @Slot(Exception)
     def _on_worker_error(self, error: Exception) -> None:
         sender = self.sender()
         if isinstance(sender, WorkerSignals):
-            if sender.exclusive_key:
-                self._release_exclusive_key(sender.exclusive_key)
             self._release_signals(sender)
 
     def _release_signals(self, signals: WorkerSignals):
@@ -237,6 +297,7 @@ class WorkerManager(QObject):
 
     def cleanup(self, timeout_ms: int = 5000) -> bool:
         """Waits for running tasks to finish when the application exits."""
+        self._shutdown_event.set()
         if self._is_shutting_down:
             if self._pool.activeThreadCount() == 0:
                 return True
@@ -256,6 +317,7 @@ class WorkerManager(QObject):
         done = self._pool.waitForDone(timeout_ms)
         with self._keys_lock:
             self._active_keys.clear()
+            self._key_owners.clear()
         with self._signals_lock:
             self._active_signals.clear()
             self._retired_signals.clear()

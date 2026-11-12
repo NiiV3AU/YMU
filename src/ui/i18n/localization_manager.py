@@ -12,6 +12,7 @@ import requests
 from PySide6.QtCore import QObject, Qt, Signal, Slot
 
 from core.config import get_config
+from core.http import http_get
 from core.paths import USER_AGENT, YMU_LANG_DIR, resource_path
 
 if TYPE_CHECKING:
@@ -427,7 +428,7 @@ class LocalizationManager(QObject):
         _instance = self
         self.worker_manager = worker_manager
         self.config = get_config()
-        self.active_locale = self.config.get("locale", "en_US")
+        self.active_locale = self.config.get_locale()
         self._lock = threading.RLock()
         self._is_updating = False
 
@@ -569,16 +570,7 @@ class LocalizationManager(QObject):
                 logger.info("Translation update already in progress.")
             return
 
-        with self._lock:
-            if self._is_updating:
-                logger.info("Translation update already in progress.")
-                return
-            self._is_updating = True
-
-        update_thread = threading.Thread(
-            target=self._update_from_remote_thread, daemon=True
-        )
-        update_thread.start()
+        logger.warning("WorkerManager is required for translation updates.")
 
     def get_available_locales(self) -> list[str]:
         with self._lock:
@@ -684,7 +676,7 @@ class LocalizationManager(QObject):
                     req_headers = dict(headers)
                     if url == FALLBACK_LANG_URL:
                         req_headers["Accept"] = "application/vnd.github.raw+json"
-                    with requests.get(url, headers=req_headers, timeout=10) as resp:
+                    with http_get(url, headers=req_headers, timeout=10) as resp:
                         if resp.status_code == 200:
                             response = resp
                             break
@@ -756,17 +748,6 @@ class LocalizationManager(QObject):
     def _on_remote_update_error(self, error: Exception):
         logger.warning(f"Could not check for translation updates: {error}")
         self.update_finished.emit(False, str(error), False)
-
-    def _update_from_remote_thread(self):
-        """Internal method, runs in thread if WorkerManager not used."""
-        try:
-            result = self._update_from_remote_worker()
-            self._on_remote_update_finished(result)
-        except Exception as e:
-            self._on_remote_update_error(e)
-        finally:
-            with self._lock:
-                self._is_updating = False
 
     def tr(self, key_path: str, default: str | None = None, *args, **kwargs) -> str:
         # This intentionally shadows QObject.tr with a dictionary-based lookup.

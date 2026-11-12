@@ -3,6 +3,7 @@ import logging
 import os
 import subprocess
 import sys
+from functools import lru_cache
 
 from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt
 from PySide6.QtGui import (
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.paths import is_compiled, resource_path
+from core.paths import strip_nuitka_env as _strip_nuitka_env
 
 logger = logging.getLogger(__name__)
 
@@ -122,16 +124,21 @@ def update_app_icon(
             top_widget.setWindowIcon(final_window_icon)
 
 
-def create_colored_icon(
-    icon_path: str, color: QColor, target_size: QSize | None = None
+@lru_cache(maxsize=128)
+def _cached_colored_icon(
+    icon_path: str, rgba: int, size_tuple: tuple[int, int] | None
 ) -> QIcon:
-    """Loads an SVG file, recolors it with antialiasing and DPR awareness, and returns it as a QIcon."""
     renderer = QSvgRenderer(icon_path)
     if not renderer.isValid():
         return QIcon()
 
-    base_size = target_size if target_size is not None else renderer.defaultSize()
+    base_size = (
+        QSize(size_tuple[0], size_tuple[1])
+        if size_tuple is not None
+        else renderer.defaultSize()
+    )
     icon = QIcon()
+    color = QColor.fromRgba(rgba)
     for dpr in (1.0, 2.0):
         scaled_size = QSize(int(base_size.width() * dpr), int(base_size.height() * dpr))
         pixmap = QPixmap(scaled_size)
@@ -149,15 +156,19 @@ def create_colored_icon(
     return icon
 
 
-def create_colored_pixmap(
-    icon_path: str, color: QColor, target_size: QSize | None = None, dpr: float = 1.0
+@lru_cache(maxsize=256)
+def _cached_colored_pixmap(
+    icon_path: str, rgba: int, size_tuple: tuple[int, int] | None, dpr: float
 ) -> QPixmap:
-    """Loads an SVG file, recolors it with the specified color, and returns it as a QPixmap."""
     renderer = QSvgRenderer(icon_path)
     if not renderer.isValid():
         return QPixmap()
 
-    base_size = target_size if target_size is not None else renderer.defaultSize()
+    base_size = (
+        QSize(size_tuple[0], size_tuple[1])
+        if size_tuple is not None
+        else renderer.defaultSize()
+    )
     scaled_size = QSize(int(base_size.width() * dpr), int(base_size.height() * dpr))
     pixmap = QPixmap(scaled_size)
     pixmap.fill(Qt.GlobalColor.transparent)
@@ -169,10 +180,47 @@ def create_colored_pixmap(
     renderer.render(painter, QRectF(0, 0, base_size.width(), base_size.height()))
 
     painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+    color = QColor.fromRgba(rgba)
     painter.fillRect(QRectF(0, 0, base_size.width(), base_size.height()), color)
     painter.end()
 
     return pixmap
+
+
+def create_colored_icon(
+    icon_path: str, color: QColor, target_size: QSize | None = None
+) -> QIcon:
+    """Loads an SVG file, recolors it with antialiasing and DPR awareness, and returns it as a QIcon.
+    Cached via LRU cache for performance."""
+    if not icon_path:
+        return QIcon()
+    size_tuple = (
+        (target_size.width(), target_size.height()) if target_size is not None else None
+    )
+    rgba = color.rgba() if isinstance(color, QColor) else QColor(color).rgba()
+    cached = _cached_colored_icon(icon_path, rgba, size_tuple)
+    return QIcon(cached)
+
+
+def create_colored_pixmap(
+    icon_path: str, color: QColor, target_size: QSize | None = None, dpr: float = 1.0
+) -> QPixmap:
+    """Loads an SVG file, recolors it with the specified color, and returns it as a QPixmap.
+    Cached via LRU cache for performance."""
+    if not icon_path:
+        return QPixmap()
+    size_tuple = (
+        (target_size.width(), target_size.height()) if target_size is not None else None
+    )
+    rgba = color.rgba() if isinstance(color, QColor) else QColor(color).rgba()
+    cached = _cached_colored_pixmap(icon_path, rgba, size_tuple, dpr)
+    return QPixmap(cached)
+
+
+def clear_icon_cache() -> None:
+    """Clears the LRU caches for SVG icons and pixmaps."""
+    _cached_colored_icon.cache_clear()
+    _cached_colored_pixmap.cache_clear()
 
 
 def adjust_button_to_text(
@@ -211,23 +259,6 @@ def adjust_combobox_to_contents(
     target_width = max(min_width, min(max_width, max_text_width + padding))
     combo.setFixedWidth(target_width)
     return target_width
-
-
-def _strip_nuitka_env(env: dict[str, str] | None = None) -> dict[str, str]:
-    """Removes Nuitka onefile environment variables to ensure child processes start a clean bootstrap.
-
-    Returns a dict mapping removed environment variable names to their original values.
-    """
-    removed: dict[str, str] = {}
-    if env is not None:
-        for key in list(env.keys()):
-            if key.startswith("NUITKA_"):
-                removed[key] = env.pop(key)
-    for key in list(os.environ.keys()):
-        if key.startswith("NUITKA_"):
-            val = os.environ.pop(key)
-            removed.setdefault(key, val)
-    return removed
 
 
 def _get_main_window() -> QWidget | None:
@@ -309,9 +340,6 @@ def restart_application():
 
 def restart_as_admin():
     """Relaunches YMU elevated via ShellExecute 'runas', which triggers the UAC prompt."""
-    import ctypes
-    from ctypes import wintypes
-
     logger.info("Requesting restart with Admin privileges...")
     old_pid = os.getpid()
 
@@ -333,16 +361,7 @@ def restart_as_admin():
 
     logger.info(f"Target executable for Admin restart: {executable}")
     try:
-        shell32 = ctypes.windll.shell32
-        shell32.ShellExecuteW.argtypes = [
-            wintypes.HWND,
-            wintypes.LPCWSTR,
-            wintypes.LPCWSTR,
-            wintypes.LPCWSTR,
-            wintypes.LPCWSTR,
-            ctypes.c_int,
-        ]
-        shell32.ShellExecuteW.restype = wintypes.HINSTANCE
+        from core.win32.api import shell32
 
         result = shell32.ShellExecuteW(None, "runas", executable, params, None, 1)
         res_code = int(result) if result else 0

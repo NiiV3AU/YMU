@@ -15,9 +15,11 @@ from PySide6.QtGui import (
     QColor,
     QEnterEvent,
     QFocusEvent,
+    QIcon,
     QLinearGradient,
     QPainter,
     QPainterPath,
+    QPixmap,
 )
 from PySide6.QtWidgets import QPushButton
 
@@ -52,19 +54,28 @@ class StatefulButton(QPushButton):
 
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self._has_manual_icon = False
         self.theme_manager.themeChanged.connect(self.updateThemeColors)
         self.updateThemeColors(self.theme_manager.current_theme)
 
-    def setIconPath(self, icon_path: str):
+    def setIcon(self, icon: QIcon | QPixmap) -> None:
+        """Sets a manual icon. If icon is not null, this manual icon is preserved across state changes."""
+        self._has_manual_icon = not icon.isNull()
+        super().setIcon(icon)
+
+    def setIconPath(self, icon_path: str | None) -> None:
         """Updates the icon path and refreshes the themed icons."""
+        self._has_manual_icon = False
         self.icon_path = icon_path
-        self.updateThemeColors(self.theme_manager.current_theme)
+        if self.icon_path:
+            self.updateThemeColors(self.theme_manager.current_theme)
 
     @Slot(str)
-    def updateThemeColors(self, theme: str):
+    def updateThemeColors(self, theme: str) -> None:
         """Selects the correct colors from the tuples and recreates the icons."""
         if not self.icon_path:
             return
+        self._has_manual_icon = False
 
         idx = 1 if theme == "light" else 0
 
@@ -90,14 +101,18 @@ class StatefulButton(QPushButton):
         self.updateIcon()
 
     def updateIcon(self):
-        if not hasattr(self, "_icon_normal"):
+        if (
+            self._has_manual_icon
+            or not self.icon_path
+            or not hasattr(self, "_icon_normal")
+        ):
             return
         if self.isChecked():
-            self.setIcon(self._icon_checked)
+            super().setIcon(self._icon_checked)
         elif self.underMouse() or self.hasFocus():
-            self.setIcon(self._icon_hover)
+            super().setIcon(self._icon_hover)
         else:
-            self.setIcon(self._icon_normal)
+            super().setIcon(self._icon_normal)
 
     def enterEvent(self, event: QEnterEvent):
         super().enterEvent(event)

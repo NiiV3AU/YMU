@@ -1,7 +1,6 @@
 # release_service.py
 
 import abc
-import dataclasses
 import hashlib
 import json
 import logging
@@ -10,10 +9,12 @@ import re
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass
 from typing import Protocol, runtime_checkable
 
 import requests
 
+from core.http import http_get
 from core.paths import USER_AGENT, YMU_CACHE_FILE_PATH, YMU_DLL_DIR
 
 logger = logging.getLogger(__name__)
@@ -30,7 +31,7 @@ class SupportsEmit(Protocol):
 ProgressReporter = Callable[[int], None] | SupportsEmit
 
 
-@dataclasses.dataclass
+@dataclass(slots=True, frozen=True)
 class ReleaseData:
     """Represents the standardized information for a single release."""
 
@@ -247,11 +248,17 @@ class GitHubAPIProvider(ReleaseProvider):
             "User-Agent": USER_AGENT,
         }
 
-    def get_latest_release(self, force_refresh: bool = False) -> ReleaseData | None:
+    def get_latest_release(
+        self,
+        force_refresh: bool = False,
+        *,
+        cancel_event: threading.Event | None = None,
+    ) -> ReleaseData | None:
         """Fetches the latest release from the GitHub API and parses the data.
         Uses persistent disk caching and ETag conditional requests to avoid rate limits.
 
         :param force_refresh: If True, bypasses disk caching and ETag validation.
+        :param cancel_event: Optional cooperative cancellation token.
         :return: A ReleaseData object or None if no release exists.
         :raises RateLimitException: If GitHub API returns HTTP 403 with rate limit exceeded.
         :raises requests.RequestException: If network communication fails.
@@ -267,7 +274,12 @@ class GitHubAPIProvider(ReleaseProvider):
             req_headers["If-None-Match"] = cached_etag
 
         try:
-            response = requests.get(self.api_url, headers=req_headers, timeout=10)
+            response = http_get(
+                self.api_url,
+                headers=req_headers,
+                timeout=10,
+                cancel_event=cancel_event,
+            )
 
             # 304 Not Modified: Cache is still valid! Doesn't count toward rate limits.
             if response.status_code == 304 and cached_data is not None:
@@ -358,6 +370,16 @@ class GitHubAPIProvider(ReleaseProvider):
 
         except RateLimitException:
             raise
+        except RuntimeError:
+            if cancel_event is not None and cancel_event.is_set():
+                logger.info(
+                    f"Release check for {self.repository} cancelled cooperatively."
+                )
+                return None
+            logger.exception(
+                "An unexpected error occurred while fetching release data."
+            )
+            return None
         except requests.exceptions.RequestException as e:
             if cached_data is not None:
                 logger.warning(
@@ -400,10 +422,13 @@ def get_local_sha256(dll_path: str) -> str | None:
 def download_and_verify_release(
     release_data: ReleaseData,
     progress_signal: ProgressReporter | None = None,
+    *,
+    cancel_event: threading.Event | None = None,
 ) -> tuple[bool, bool]:
     """Downloads a release file to a temporary file, verifies its integrity,
     and moves it atomically to the final destination.
 
+    :param cancel_event: Optional cooperative cancellation token.
     :return: A tuple of (success, is_verified).
              - (True, True): downloaded and SHA256 verified
              - (True, False): downloaded successfully, but unverified (no remote checksum)
@@ -429,8 +454,12 @@ def download_and_verify_release(
     tmp_path = download_path + ".tmp"
     try:
         headers = {"User-Agent": USER_AGENT}
-        response = requests.get(
-            release_data.download_url, stream=True, timeout=30, headers=headers
+        response = http_get(
+            release_data.download_url,
+            stream=True,
+            timeout=30,
+            headers=headers,
+            cancel_event=cancel_event,
         )
         try:
             response.raise_for_status()
@@ -452,6 +481,11 @@ def download_and_verify_release(
 
             with open(tmp_path, "wb") as f:
                 for chunk in response.iter_content(chunk_size=8192):
+                    if cancel_event and cancel_event.is_set():
+                        logger.info(
+                            f"Download of '{safe_name}' cancelled cooperatively."
+                        )
+                        return (False, False)
                     if time.monotonic() - start_time > 120:
                         raise requests.exceptions.ReadTimeout(
                             "Download exceeded 120s deadline"
@@ -535,6 +569,13 @@ def download_and_verify_release(
             raise
         return (True, is_verified)
 
+    except RuntimeError:
+        if cancel_event is not None and cancel_event.is_set():
+            logger.info(
+                f"Download of '{safe_name}' cancelled cooperatively before request."
+            )
+            return (False, False)
+        raise
     except requests.exceptions.RequestException as e:
         logger.error(f"Error downloading the file: {e}")
         return (False, False)

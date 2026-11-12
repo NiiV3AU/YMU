@@ -1,3 +1,7 @@
+[build-system]
+requires = ["setuptools>=84.2.1"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "ymu"
 version = "1.2.0"
@@ -8,13 +12,21 @@ dependencies = ["pyside6>=6.12.0", "requests>=2.34.2", "urllib3>=2.8.0"]
 
 [dependency-groups]
 dev = [
-    "nuitka>=4.3.1",
-    "pyrefly>=1.4.0",
-    "pytest>=9.1.1",
+    "nuitka>=4.3.5",
+    "pyrefly>=1.4.1",
+    "pytest>=9.2.0",
     "pytest-qt>=4.5.0",
-    "ruff>=0.17.1",
-    "ty>=0.0.90",
+    "ruff>=0.17.5",
+    "setuptools>=84.2.1",
+    "ty>=0.0.101",
 ]
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+include-package-data = false
+
+[tool.setuptools.packages.find]
+where = ["src"]
 
 [tool.ruff]
 target-version = "py312"
@@ -54,6 +66,8 @@ select = [
     "DTZ",   # flake8-datetimez
     "FA",    # flake8-future-annotations
     "FURB",  # refurb (modern python idioms)
+    "FLY",   # flynt (f-string conversion)
+    "PT",    # flake8-pytest-style
 ]
 ignore = [
     "E501",    # line-too-long (visual wrapping handled via VS Code Soft-Wrap; code formatting by ruff format)
@@ -78,6 +92,7 @@ strict = true
 quote-style = "double"
 indent-style = "space"
 line-ending = "auto"
+docstring-code-format = true
 
 [tool.ty.environment]
 python-version = "3.12"
@@ -118,6 +133,14 @@ assert-type-unspellable-subtype = true
 untyped-function-decorator = true
 untyped-class-decorator = true
 untyped-namedtuple = true
+redundant-cast = true
+redundant-condition = true
+unused-ignore = true
+unused-type-ignore = true
+bad-override = true
+missing-super-call = true
+unnecessary-comparison = true
+unnecessary-type-conversion = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

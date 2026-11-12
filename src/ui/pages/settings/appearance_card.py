@@ -1,0 +1,255 @@
+# appearance_card.py - Theme selection, language options, and translation updates card.
+import os
+from typing import TYPE_CHECKING
+
+from PySide6.QtCore import QSize, Qt, QTimer, Slot
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QButtonGroup,
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QListView,
+    QVBoxLayout,
+    QWidget,
+)
+
+from core.paths import resource_path
+from ui.pages.settings.base_card import SettingsCard
+from ui.styles.tokens import DARK_PALETTE, LIGHT_PALETTE
+from ui.utils import adjust_combobox_to_contents, restart_application
+from ui.widgets.buttons import AnimatedButton, StatefulButton
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from core.menu_modes import MenuMode
+    from core.worker_manager import WorkerManager
+    from ui.app_bus import AppBus
+    from ui.i18n.localization_manager import LocalizationManager
+    from ui.styles.theme_manager import ThemeManager
+
+
+class AppearanceCard(SettingsCard):
+    """Settings card managing theme switching and language localization."""
+
+    def __init__(
+        self,
+        theme_manager: "ThemeManager",
+        worker_manager: "WorkerManager",
+        loc_manager: "LocalizationManager",
+        get_mode: "Callable[[], MenuMode]",
+        app_bus: "AppBus | None" = None,
+        parent: QWidget | None = None,
+    ):
+        super().__init__(
+            theme_manager=theme_manager,
+            worker_manager=worker_manager,
+            loc_manager=loc_manager,
+            get_mode=get_mode,
+            app_bus=app_bus,
+            parent=parent,
+        )
+        layout = QVBoxLayout(self)
+
+        title = QLabel(self.loc_manager.tr("Settings.Header.Appearance", "Appearance"))
+        title.setObjectName("SettingsTitle")
+
+        theme_button_layout = QHBoxLayout()
+        self.theme_group = QButtonGroup(self)
+        self.theme_group.setExclusive(True)
+
+        self.btn_dark_theme = StatefulButton(
+            f"  {self.loc_manager.tr('Settings.Theme.Dark', 'Dark')}",
+            theme_manager=self.theme_manager,
+            icon_path=resource_path(os.path.join("assets", "icons", "moon.svg")),
+            color_normal=(DARK_PALETTE.text_muted, LIGHT_PALETTE.text_muted),
+            color_hover=(DARK_PALETTE.text_primary, LIGHT_PALETTE.text_primary),
+            color_checked=(DARK_PALETTE.bg_primary, LIGHT_PALETTE.bg_card),
+        )
+        self.btn_dark_theme.setObjectName("ThemeButton")
+        self.btn_dark_theme.setCheckable(True)
+
+        self.btn_light_theme = StatefulButton(
+            f"  {self.loc_manager.tr('Settings.Theme.Light', 'Light')}",
+            theme_manager=self.theme_manager,
+            icon_path=resource_path(os.path.join("assets", "icons", "sun.svg")),
+            color_normal=(DARK_PALETTE.text_muted, LIGHT_PALETTE.text_muted),
+            color_hover=(DARK_PALETTE.text_primary, LIGHT_PALETTE.text_primary),
+            color_checked=(DARK_PALETTE.bg_primary, LIGHT_PALETTE.bg_card),
+        )
+        self.btn_light_theme.setObjectName("ThemeButton")
+        self.btn_light_theme.setCheckable(True)
+
+        self.theme_group.addButton(self.btn_dark_theme)
+        self.theme_group.addButton(self.btn_light_theme)
+
+        if self.theme_manager.current_theme == "light":
+            self.btn_light_theme.setChecked(True)
+        else:
+            self.btn_dark_theme.setChecked(True)
+
+        self.theme_group.buttonClicked.connect(self._on_theme_button_clicked)
+        self.btn_dark_theme.clicked.connect(self._apply_dark_theme)
+        self.btn_light_theme.clicked.connect(self._apply_light_theme)
+
+        theme_button_layout.addWidget(self.btn_dark_theme)
+        theme_button_layout.addWidget(self.btn_light_theme)
+
+        lang_layout = QHBoxLayout()
+        lang_label = QLabel(self.loc_manager.tr("Settings.Label.Language", "Language"))
+
+        self.lang_combo = QComboBox()
+        self.lang_combo.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.lang_combo.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToContents)
+        self.lang_combo.view().setVerticalScrollMode(
+            QAbstractItemView.ScrollMode.ScrollPerPixel
+        )
+        if isinstance(lang_view := self.lang_combo.view(), QListView):
+            lang_view.setUniformItemSizes(True)
+        self.lang_combo.setToolTip(
+            self.loc_manager.tr(
+                "Settings.Tooltip.Language",
+                "Select application language (requires restart)",
+            )
+        )
+
+        available_locales = self.loc_manager.get_available_locales()
+        for code in available_locales:
+            display_name = self.loc_manager.get_language_name(code)
+            self.lang_combo.addItem(display_name, code)
+            if code == self.loc_manager.active_locale:
+                self.lang_combo.setCurrentIndex(self.lang_combo.count() - 1)
+
+        adjust_combobox_to_contents(self.lang_combo, min_width=160)
+
+        self._lang_debounce_timer = QTimer(self)
+        self._lang_debounce_timer.setSingleShot(True)
+        self._lang_debounce_timer.setInterval(250)
+        self._lang_debounce_timer.timeout.connect(self._commit_language_change)
+
+        self.btn_update_lang = AnimatedButton(
+            "",
+            theme_manager=self.theme_manager,
+            icon_path=resource_path(
+                os.path.join("assets", "icons", "cloud-download.svg")
+            ),
+            color_normal=(DARK_PALETTE.text_muted, LIGHT_PALETTE.text_muted),
+            color_hover=(DARK_PALETTE.text_primary, LIGHT_PALETTE.text_primary),
+        )
+        self.btn_update_lang.setObjectName("RefreshButton")
+        self.btn_update_lang.setFixedSize(44, 44)
+        self.btn_update_lang.setIconSize(QSize(20, 20))
+        self.btn_update_lang.setToolTip(
+            self.loc_manager.tr(
+                "Settings.Tooltip.UpdateLang", "Check for translation updates"
+            )
+        )
+
+        self.btn_update_lang.clicked.connect(self._on_fetch_lang_clicked)
+        self.loc_manager.update_finished.connect(self._on_lang_fetch_finished)
+        self.lang_combo.currentIndexChanged.connect(self._on_language_index_changed)
+
+        lang_layout.addWidget(lang_label)
+        lang_layout.addStretch()
+        lang_layout.addWidget(self.btn_update_lang)
+        lang_layout.addSpacing(10)
+        lang_layout.addWidget(self.lang_combo)
+
+        layout.addWidget(title)
+        layout.addLayout(theme_button_layout)
+        layout.addSpacing(10)
+        layout.addLayout(lang_layout)
+
+    def focusable_widgets(self) -> list[QWidget]:
+        return [
+            self.btn_dark_theme,
+            self.btn_light_theme,
+            self.btn_update_lang,
+            self.lang_combo,
+        ]
+
+    @Slot()
+    def _on_theme_button_clicked(self) -> None:
+        QTimer.singleShot(0, self._update_theme_buttons_icons)
+
+    @Slot()
+    def _update_theme_buttons_icons(self) -> None:
+        for b in self.theme_group.buttons():
+            if isinstance(b, StatefulButton):
+                b.updateIcon()
+
+    @Slot()
+    def _apply_dark_theme(self) -> None:
+        self.theme_manager.apply_theme("dark")
+
+    @Slot()
+    def _apply_light_theme(self) -> None:
+        self.theme_manager.apply_theme("light")
+
+    @Slot()
+    def _on_fetch_lang_clicked(self) -> None:
+        """Start manual translation download and feedback animation."""
+        self.btn_update_lang.setEnabled(False)
+        self.btn_update_lang.start_animation(duration=500)
+        self.loc_manager.fetch_updates()
+
+    @Slot(bool, str, bool)
+    def _on_lang_fetch_finished(
+        self, success: bool, message: str, restart_needed: bool
+    ) -> None:
+        """Callback from LocalizationManager when translation fetch completes."""
+        self.btn_update_lang.stop_animation()
+        self.btn_update_lang.setEnabled(True)
+        if success:
+            title = self.loc_manager.tr("Common.Info", "Information")
+            if restart_needed:
+                msg = self.loc_manager.tr(
+                    "Settings.Notify.LangUpdated",
+                    "Translations were successfully downloaded.\nRestart YMU to see the updated Language List in Settings.",
+                )
+                action_text = self.loc_manager.tr("Common.Restart", "Restart Now")
+                self.notify(
+                    title,
+                    msg,
+                    icon_type="success",
+                    duration=10000,
+                    action_text=action_text,
+                    action_callback=restart_application,
+                )
+            else:
+                self.notify(title, message, icon_type="success")
+        else:
+            self.notify(
+                self.loc_manager.tr("Common.Error", "Error"), message, icon_type="error"
+            )
+
+    @Slot()
+    def _on_language_index_changed(self) -> None:
+        self._lang_debounce_timer.start()
+
+    @Slot()
+    def _commit_language_change(self) -> None:
+        index = self.lang_combo.currentIndex()
+        if index < 0:
+            return
+        new_locale_code = self.lang_combo.itemData(index)
+        if new_locale_code == self.loc_manager.active_locale:
+            return
+
+        self.loc_manager.set_locale(new_locale_code)
+        msg = self.loc_manager.tr(
+            "Settings.Notify.RestartRequired",
+            "Please restart YMU to apply the new language.",
+        )
+        title = self.loc_manager.tr("Settings.Notify.LangTitle", "Language Changed")
+        action = self.loc_manager.tr("Common.Restart", "Restart Now")
+
+        self.notify(
+            title,
+            msg,
+            icon_type="info",
+            duration=10000,
+            action_text=action,
+            action_callback=restart_application,
+        )

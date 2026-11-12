@@ -30,29 +30,25 @@ def _resolve_base_dirs() -> tuple[str, str]:
     return (os.path.abspath(appdata), os.path.abspath(localappdata))
 
 
-def _create_path(path: str) -> str:
-    """Helper function to ensure a directory exists safely."""
-    try:
-        os.makedirs(path, exist_ok=True)
-    except OSError as e:
-        logger.error("Failed to create directory '%s': %s", path, e)
-    return path
-
-
 APPDATA_PATH, LOCALAPPDATA_PATH = _resolve_base_dirs()
 
 # --- YMU Application Directories and Files ---
-YMU_APPDATA_DIR = _create_path(
-    os.getenv("YMU_APPDATA_DIR") or os.path.join(APPDATA_PATH, "YMU")
-)
-YMU_LOCAL_DIR = _create_path(
-    os.getenv("YMU_LOCAL_DIR") or os.path.join(LOCALAPPDATA_PATH, "YMU")
-)
-YMU_DLL_DIR = _create_path(os.path.join(YMU_LOCAL_DIR, "dll"))
-YMU_LANG_DIR = _create_path(os.path.join(YMU_APPDATA_DIR, "lang"))
+YMU_APPDATA_DIR = os.getenv("YMU_APPDATA_DIR") or os.path.join(APPDATA_PATH, "YMU")
+YMU_LOCAL_DIR = os.getenv("YMU_LOCAL_DIR") or os.path.join(LOCALAPPDATA_PATH, "YMU")
+YMU_DLL_DIR = os.path.join(YMU_LOCAL_DIR, "dll")
+YMU_LANG_DIR = os.path.join(YMU_APPDATA_DIR, "lang")
 YMU_LOG_FILE_PATH = os.path.join(YMU_APPDATA_DIR, "ymu.log")
 YMU_CONFIG_FILE_PATH = os.path.join(YMU_APPDATA_DIR, "config.json")
 YMU_CACHE_FILE_PATH = os.path.join(YMU_APPDATA_DIR, "cache.json")
+
+
+def ensure_runtime_directories() -> None:
+    """Ensures application runtime directories exist safely. Called explicitly on startup."""
+    for path in (YMU_APPDATA_DIR, YMU_LOCAL_DIR, YMU_DLL_DIR, YMU_LANG_DIR):
+        try:
+            os.makedirs(path, exist_ok=True)
+        except OSError as e:
+            logger.error("Failed to create directory '%s': %s", path, e)
 
 
 def migrate_legacy_dll_dir() -> None:
@@ -116,6 +112,23 @@ def is_compiled() -> bool:
             .startswith(("python", "pytest"))
         )
     )
+
+
+def strip_nuitka_env(env: dict[str, str] | None = None) -> dict[str, str]:
+    """Removes Nuitka onefile environment variables so child processes bootstrap cleanly.
+
+    Returns a dict mapping removed environment variable names to their original values.
+    """
+    removed: dict[str, str] = {}
+    if env is not None:
+        for key in list(env.keys()):
+            if key.startswith("NUITKA_"):
+                removed[key] = env.pop(key)
+    for key in list(os.environ.keys()):
+        if key.startswith("NUITKA_"):
+            val = os.environ.pop(key)
+            removed.setdefault(key, val)
+    return removed
 
 
 def cleanup_old_runtime_dirs() -> None:

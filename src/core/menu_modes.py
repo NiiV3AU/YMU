@@ -27,7 +27,7 @@ EPIC_LAUNCH_URI = (
 )
 
 
-@dataclasses.dataclass(frozen=True)
+@dataclasses.dataclass(slots=True, frozen=True)
 class MenuMode:
     """Everything that differs between GTA V Legacy and Enhanced."""
 

@@ -84,6 +84,38 @@ QLabel[unsupported="true"] {
     color: #A6ACB4;
 }
 
+/* --- Dynamic Property Selectors --- */
+QLabel#ModeLegacyLabel[active="true"],
+QLabel#ModeEnhancedLabel[active="true"] {
+    font-weight: 600;
+    color: #1A1D21;
+}
+
+QLabel#ModeLegacyLabel[active="false"],
+QLabel#ModeEnhancedLabel[active="false"] {
+    font-weight: normal;
+    color: #A6ACB4;
+}
+
+QLabel#FslStatusLabel {
+    font-size: 14px;
+}
+QLabel#FslStatusLabel[status="detected"] {
+    color: #4CAF50;
+}
+QLabel#FslStatusLabel[status="deprecated"] {
+    color: #E6A23C;
+    font-weight: 500;
+}
+QLabel#FslStatusLabel[status="missing"] {
+    color: #8B8B8B;
+}
+
+QLabel[toggle_focused="true"] {
+    text-decoration: underline;
+    color: #000000;
+}
+
 /* --- Dialog & Message Box Styling --- */
 QDialog, QMessageBox {
     background-color: #FFFFFF;

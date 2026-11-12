@@ -2,7 +2,6 @@
 import logging
 import os
 import threading
-import time
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import QSize, Qt, QTimer, Slot
@@ -19,7 +18,9 @@ from PySide6.QtWidgets import (
 from core import release_service
 from core.config import get_config
 from core.menu_modes import MenuMode
+from core.models import ContextualError, DownloadTaskResult, UpdateCheckResult
 from core.paths import YMU_DLL_DIR, resource_path
+from ui.styles.tokens import DARK_PALETTE, LIGHT_PALETTE
 from ui.utils import play_success_sound
 from ui.widgets.buttons import AnimatedButton, StatefulButton
 from ui.widgets.dialogs import InfoDialog
@@ -27,6 +28,7 @@ from ui.widgets.notifications import NotificationManager
 
 if TYPE_CHECKING:
     from core.worker_manager import WorkerManager
+    from ui.app_bus import AppBus
     from ui.i18n.localization_manager import LocalizationManager
     from ui.styles.theme_manager import ThemeManager
 
@@ -46,19 +48,17 @@ class DownloadPage(QWidget):
         get_mode,
         parent: QWidget | None = None,
         auto_check: bool = True,
+        app_bus: "AppBus | None" = None,
     ):
         super().__init__(parent)
         self.theme_manager = theme_manager
         self.worker_manager = worker_manager
         self.loc_manager = loc_manager
         self.get_mode = get_mode
+        self.app_bus = app_bus
 
         # latest_release_data is set only on the GUI thread from the last matching check.
-        # _release_cache is thread-safe and protected by _cache_lock.
         self.latest_release_data = None
-        self._release_cache = {}
-        self._cache_lock = threading.Lock()
-        self.CACHE_DURATION_SECONDS = 300
         self._check_seq: int = 0
 
         self.is_download_ready = False
@@ -67,8 +67,8 @@ class DownloadPage(QWidget):
             "",
             theme_manager=self.theme_manager,
             icon_path=resource_path(os.path.join("assets", "icons", "circle-help.svg")),
-            color_normal=("#8B8B8B", "#777777"),
-            color_hover=("#E0E0E0", "#121212"),
+            color_normal=(DARK_PALETTE.text_muted, LIGHT_PALETTE.text_muted),
+            color_hover=(DARK_PALETTE.text_primary, LIGHT_PALETTE.text_primary),
         )
         self.info_button.setObjectName("InfoButton")
         self.info_button.setToolTip(
@@ -178,6 +178,7 @@ class DownloadPage(QWidget):
         mode = self.get_mode()
         provider = release_service.GitHubAPIProvider(repository=mode.repo)
         local_dll_path = os.path.join(YMU_DLL_DIR, mode.dll_name)
+        prev_seq = self._check_seq
         self._check_seq += 1
         seq = self._check_seq
 
@@ -193,11 +194,15 @@ class DownloadPage(QWidget):
             on_error=self._handle_worker_error,
         )
         if not started:
+            self._check_seq = prev_seq
             logger.info(
                 f"Update check for '{mode.key}' already in progress; skipping duplicate."
             )
 
     def _notify(self, title: str, message: str, **kwargs):
+        if self.app_bus is not None:
+            self.app_bus.notify(title, message, **kwargs)
+            return
         win = self.window()
         mgr = getattr(win, "notification_manager", None)
         if isinstance(mgr, NotificationManager):
@@ -247,41 +252,27 @@ class DownloadPage(QWidget):
         local_dll_path: str,
         mode_key: str,
         seq: int,
-    ):
+    ) -> UpdateCheckResult:
         """Fetches the latest release data in a background worker task.
-        Thread-safe under _cache_lock with synchronized in-memory caching and persistent ETag checks.
-        Returns (mode_key, STATUS_CONSTANT, release_data, seq) so the GUI callback
-        can discard a result whose edition or sequence is no longer selected.
+        Relies on the release_service SSoT cache (in-memory + disk ETag).
+        Returns UpdateCheckResult carrying mode identity and sequence number.
         """
         try:
-            current_time = time.time()
-            cached_entry = None
-
-            with self._cache_lock:
-                if repo_path in self._release_cache:
-                    cached_data, timestamp = self._release_cache[repo_path]
-                    if (current_time - timestamp) < self.CACHE_DURATION_SECONDS:
-                        cached_entry = cached_data
-
-            if cached_entry is not None:
-                logger.info(f"Using cached release data for {repo_path}.")
-                status = self._compare_checksums(cached_entry, local_dll_path)
-                return (mode_key, status, cached_entry, seq)
-
-            logger.info(f"Fetching fresh release data for {repo_path}.")
+            logger.info(f"Checking latest release for {repo_path}.")
             release_data = provider.get_latest_release()
 
             if not release_data:
                 raise RuntimeError("Failed to fetch release data from GitHub.")
 
-            with self._cache_lock:
-                self._release_cache[repo_path] = (release_data, current_time)
             status = self._compare_checksums(release_data, local_dll_path)
-            return (mode_key, status, release_data, seq)
+            return UpdateCheckResult(
+                mode_key=mode_key,
+                status=status,
+                release_data=release_data,
+                seq=seq,
+            )
         except Exception as e:
-            setattr(e, "mode_key", mode_key)  # noqa: B010
-            setattr(e, "seq", seq)  # noqa: B010
-            raise
+            raise ContextualError(e, mode_key=mode_key, seq=seq) from e
 
     def _compare_checksums(self, release_data, local_dll_path: str):
         """Pure helper: map the release checksum vs the local DLL to a status.
@@ -306,7 +297,16 @@ class DownloadPage(QWidget):
 
     @Slot(object)
     def _handle_update_check_result(self, result):
-        mode_key, status, release_data, seq = result
+        if isinstance(result, UpdateCheckResult):
+            mode_key, status, release_data, seq = (
+                result.mode_key,
+                result.status,
+                result.release_data,
+                result.seq,
+            )
+        else:
+            mode_key, status, release_data, seq = result
+
         if seq != self._check_seq:
             logger.info(
                 f"Discarding stale check result with sequence {seq}; current sequence is {self._check_seq}."
@@ -359,6 +359,7 @@ class DownloadPage(QWidget):
     @Slot(Exception)
     def _handle_worker_error(self, error: Exception):
         """Callback for any error originating from the worker."""
+        actual_error = error.cause if isinstance(error, ContextualError) else error
         err_seq = getattr(error, "seq", None)
         if err_seq is not None and err_seq != self._check_seq:
             logger.info(
@@ -385,18 +386,21 @@ class DownloadPage(QWidget):
         )
         self.download_button.setEnabled(True)
 
-        if isinstance(error, release_service.RateLimitException) and error.wait_minutes:
+        if (
+            isinstance(actual_error, release_service.RateLimitException)
+            and actual_error.wait_minutes
+        ):
             err_msg = self.loc_manager.tr(
                 "Download.Error.RateLimited",
                 "GitHub API rate limit reached. Please try again in {0} minutes.",
-            ).format(error.wait_minutes)
-        elif isinstance(error, release_service.FileLockedException):
+            ).format(actual_error.wait_minutes)
+        elif isinstance(actual_error, release_service.FileLockedException):
             err_msg = self.loc_manager.tr(
                 "Download.Error.FileLocked",
                 "YimMenu.dll is currently in use by GTA V or another process. Please close GTA V and try again.",
             )
         else:
-            err_msg = f"{self.loc_manager.tr('Download.Notify.CheckFailed', 'Failed to check for updates')}: {error}"
+            err_msg = f"{self.loc_manager.tr('Download.Notify.CheckFailed', 'Failed to check for updates')}: {actual_error}"
 
         self._notify(
             self.loc_manager.tr("Common.Error", "Error"),
@@ -458,31 +462,46 @@ class DownloadPage(QWidget):
             self._download_logic,
             release_data,
             mode_key,
+            pass_progress=True,
+            pass_cancel_event=True,
             on_finished=self._handle_download_result,
             on_error=self._handle_worker_error,
             on_progress=self.update_download_progress,
         )
 
-    def _download_logic(self, release_data, mode_key: str, progress_signal=None):
+    def _download_logic(
+        self,
+        release_data,
+        mode_key: str,
+        progress_signal=None,
+        cancel_event: threading.Event | None = None,
+    ) -> DownloadTaskResult:
         """Runs in the background and executes the download."""
         try:
             success, is_verified = release_service.download_and_verify_release(
-                release_data, progress_signal
+                release_data, progress_signal, cancel_event=cancel_event
             )
-            return (mode_key, success, is_verified)
+            return DownloadTaskResult(mode_key, success, is_verified)
         except Exception as e:
-            setattr(e, "mode_key", mode_key)  # noqa: B010
-            raise
+            raise ContextualError(e, mode_key=mode_key) from e
 
     @Slot(object)
-    def _handle_download_result(self, result: tuple[str, bool, bool]):
-        mode_key, success, is_verified = result
+    def _handle_download_result(self, result: object):
+        if isinstance(result, DownloadTaskResult):
+            mode_key = result.mode_key
+            success = result.success
+            is_verified = result.is_verified
+        elif isinstance(result, tuple) and len(result) == 3:
+            mode_key, success, is_verified = result
+        else:
+            return
+
         if mode_key != self.get_mode().key:
             logger.info(f"Discarding stale download result for '{mode_key}'.")
             return
 
         if success:
-            if get_config().get("inject.sound_feedback", True):
+            if get_config().get_sound_feedback():
                 play_success_sound()
             self.download_button.set_progress(1.0)
             status_text = (

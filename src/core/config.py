@@ -1,16 +1,19 @@
 # config.py - YMU's own settings store (%APPDATA%/YMU/config.json).
 # Strictly separate from YimMenu's settings.json (see core/settings.py).
+from __future__ import annotations
+
 import copy
 import json
 import logging
 import os
 import shutil
 import threading
-from typing import Any
-
-from PySide6.QtCore import QObject, Signal
+from typing import TYPE_CHECKING, Any
 
 from core.paths import YMU_CONFIG_FILE_PATH
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 logger = logging.getLogger(__name__)
 
@@ -37,16 +40,44 @@ DEFAULTS = {
 }
 
 
-class YmuConfig(QObject):
+class ConfigSignal:
+    """Lightweight pure-Python signal for config change notifications."""
+
+    def __init__(self) -> None:
+        self._listeners: list[Callable[..., None]] = []
+        self._lock = threading.Lock()
+
+    def connect(self, callback: Callable[..., None]) -> None:
+        with self._lock:
+            if callback not in self._listeners:
+                self._listeners.append(callback)
+
+    def disconnect(self, callback: Callable[..., None]) -> None:
+        with self._lock:
+            if callback in self._listeners:
+                self._listeners.remove(callback)
+
+    def emit(self, *args: Any) -> None:
+        with self._lock:
+            listeners = list(self._listeners)
+        for cb in listeners:
+            try:
+                cb(*args)
+            except Exception as e:
+                logger.exception("Error in config listener %s: %s", cb, e)
+
+
+class YmuConfig:
     """Thread-safe, crash-resistant JSON config store for all YMU-own settings."""
 
-    changed = Signal(str, object)  # (dot-key, new value)
-    save_failed = Signal(str, str)  # (dot-key, error message)
+    changed: ConfigSignal
+    save_failed: ConfigSignal
 
     def __init__(self, config_path: str = YMU_CONFIG_FILE_PATH):
-        super().__init__()
         self._path = config_path
         self._lock = threading.RLock()
+        self.changed = ConfigSignal()
+        self.save_failed = ConfigSignal()
         self._data = self._load()
 
     # --- loading / migration ---
@@ -227,6 +258,75 @@ class YmuConfig(QObject):
     def get_all(self) -> dict:
         with self._lock:
             return copy.deepcopy(self._data)
+
+    # --- Typed Accessors ---
+
+    def get_theme(self) -> str:
+        val = self.get("theme", "dark")
+        return val if isinstance(val, str) else "dark"
+
+    def set_theme(self, theme: str) -> bool:
+        return self.set("theme", theme)
+
+    def get_locale(self) -> str:
+        val = self.get("locale", "en_US")
+        return val if isinstance(val, str) else "en_US"
+
+    def set_locale(self, locale: str) -> bool:
+        return self.set("locale", locale)
+
+    def get_mode_key(self) -> str:
+        val = self.get("mode", "legacy")
+        return val if isinstance(val, str) else "legacy"
+
+    def set_mode_key(self, mode_key: str) -> bool:
+        return self.set("mode", mode_key)
+
+    def get_mode_user_set(self) -> bool:
+        return bool(self.get("mode_user_set", False))
+
+    def set_mode_user_set(self, user_set: bool) -> bool:
+        return self.set("mode_user_set", user_set)
+
+    def get_gta_dir(self) -> str | None:
+        val = self.get("paths.gta_dir")
+        return val if isinstance(val, str) else None
+
+    def set_gta_dir(self, path: str | None) -> bool:
+        return self.set("paths.gta_dir", path)
+
+    def get_custom_dll(self) -> str | None:
+        val = self.get("paths.custom_dll")
+        return val if isinstance(val, str) else None
+
+    def set_custom_dll(self, path: str | None) -> bool:
+        return self.set("paths.custom_dll", path)
+
+    def get_launcher(self) -> str | None:
+        val = self.get("inject.launcher")
+        return val if isinstance(val, str) else None
+
+    def set_launcher(self, launcher: str | None) -> bool:
+        return self.set("inject.launcher", launcher)
+
+    def get_dll_choice(self) -> str | None:
+        val = self.get("inject.dll_choice")
+        return val if isinstance(val, str) else None
+
+    def set_dll_choice(self, choice: str | None) -> bool:
+        return self.set("inject.dll_choice", choice)
+
+    def get_auto_close(self) -> bool:
+        return bool(self.get("inject.auto_close", False))
+
+    def set_auto_close(self, auto_close: bool) -> bool:
+        return self.set("inject.auto_close", auto_close)
+
+    def get_sound_feedback(self) -> bool:
+        return bool(self.get("inject.sound_feedback", True))
+
+    def set_sound_feedback(self, sound_feedback: bool) -> bool:
+        return self.set("inject.sound_feedback", sound_feedback)
 
 
 _config: YmuConfig | None = None

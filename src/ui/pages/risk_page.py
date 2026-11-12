@@ -6,6 +6,7 @@ from PySide6.QtCore import Slot
 from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout, QWidget
 
 from core.paths import resource_path
+from ui.styles.tokens import DARK_PALETTE, LIGHT_PALETTE
 from ui.widgets.buttons import StatefulButton
 
 if TYPE_CHECKING:
@@ -39,8 +40,8 @@ class RiskPage(QWidget):
         self.info_label.setWordWrap(True)
 
         link_button_colors = {
-            "color_normal": ("#8B8B8B", "#555555"),
-            "color_hover": ("#E0E0E0", "#121212"),
+            "color_normal": (DARK_PALETTE.text_muted, LIGHT_PALETTE.text_muted),
+            "color_hover": (DARK_PALETTE.text_primary, LIGHT_PALETTE.text_primary),
         }
 
         icon_path = resource_path(os.path.join("assets", "icons", "external-link.svg"))

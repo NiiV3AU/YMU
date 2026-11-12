@@ -8,6 +8,13 @@ import time
 from logging.handlers import RotatingFileHandler
 from typing import Any
 
+if __name__ == "__main__":
+    from core.game.commandline import run_elevated_commandline_cli
+
+    _cli_exit = run_elevated_commandline_cli(sys.argv[1:])
+    if _cli_exit is not None:
+        sys.exit(_cli_exit)
+
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication
@@ -19,6 +26,7 @@ from core.paths import (
     YMU_APPDATA_DIR,
     YMU_LOG_FILE_PATH,
     cleanup_old_runtime_dirs,
+    ensure_runtime_directories,
     is_compiled,
     migrate_legacy_dll_dir,
     resource_path,
@@ -105,125 +113,9 @@ def _acquire_single_instance() -> Any:
     """
     if not IS_WINDOWS:
         return None
+    from core.win32.process import acquire_single_instance_mutex
 
-    import ctypes
-    from ctypes import wintypes
-
-    kernel32 = ctypes.windll.kernel32
-    user32 = ctypes.windll.user32
-
-    kernel32.OpenProcess.argtypes = [
-        wintypes.DWORD,
-        wintypes.BOOL,
-        wintypes.DWORD,
-    ]
-    kernel32.OpenProcess.restype = wintypes.HANDLE
-
-    kernel32.WaitForSingleObject.argtypes = [
-        wintypes.HANDLE,
-        wintypes.DWORD,
-    ]
-    kernel32.WaitForSingleObject.restype = wintypes.DWORD
-
-    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
-    kernel32.CloseHandle.restype = wintypes.BOOL
-
-    kernel32.CreateMutexW.argtypes = [
-        ctypes.c_void_p,
-        wintypes.BOOL,
-        wintypes.LPCWSTR,
-    ]
-    kernel32.CreateMutexW.restype = wintypes.HANDLE
-
-    kernel32.GetLastError.argtypes = []
-    kernel32.GetLastError.restype = wintypes.DWORD
-
-    user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
-    user32.FindWindowW.restype = wintypes.HWND
-
-    user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
-    user32.ShowWindow.restype = wintypes.BOOL
-
-    user32.SetForegroundWindow.argtypes = [wintypes.HWND]
-    user32.SetForegroundWindow.restype = wintypes.BOOL
-
-    user32.MessageBoxW.argtypes = [
-        wintypes.HWND,
-        wintypes.LPCWSTR,
-        wintypes.LPCWSTR,
-        wintypes.UINT,
-    ]
-    user32.MessageBoxW.restype = ctypes.c_int
-
-    # If launched as part of a restart, wait for the old process to fully exit first.
-    is_restart = "--wait-for-pid" in sys.argv
-    if is_restart:
-        try:
-            pid_idx = sys.argv.index("--wait-for-pid") + 1
-            if pid_idx < len(sys.argv):
-                old_pid = int(sys.argv[pid_idx])
-                PROCESS_SYNCHRONIZE = 0x00100000
-                h_proc = kernel32.OpenProcess(PROCESS_SYNCHRONIZE, False, old_pid)
-                if h_proc:
-                    try:
-                        # Wait up to 10000ms for old process to exit
-                        kernel32.WaitForSingleObject(h_proc, 10000)
-                    finally:
-                        kernel32.CloseHandle(h_proc)
-                else:
-                    time.sleep(0.05)
-        except (ValueError, OSError, AttributeError) as e:
-            logger.debug(f"Error waiting for old PID: {e}")
-
-    MUTEX_NAME = "Local\\YMU_SingleInstance_Mutex"
-    ERROR_ALREADY_EXISTS = 183
-    max_attempts = 30 if is_restart else 1
-
-    try:
-        for attempt in range(max_attempts):
-            h_mutex = kernel32.CreateMutexW(None, False, MUTEX_NAME)
-            if kernel32.GetLastError() != ERROR_ALREADY_EXISTS:
-                return h_mutex
-            if h_mutex:
-                kernel32.CloseHandle(h_mutex)
-            if is_restart and attempt < max_attempts - 1:
-                time.sleep(0.1)
-
-        hwnd = user32.FindWindowW(None, WINDOW_TITLE)
-        if hwnd:
-            user32.ShowWindow(hwnd, 9)  # SW_RESTORE
-            user32.SetForegroundWindow(hwnd)
-            sys.exit(0)
-        elif is_restart:
-            # Note: Pre-QApplication / pre-LocalizationManager MessageBoxW calls intentionally stay in English
-            # because no Qt event loop or localization subsystem is initialized at this stage.
-            user32.MessageBoxW(
-                0,
-                "Previous YMU instance could not be replaced within the timeout.\n"
-                "Please verify in Task Manager that no other YMU processes are running.",
-                "YMU Restart Error",
-                0x10,
-            )
-        else:
-            user32.MessageBoxW(
-                0,
-                "Another instance of YMU is already running.",
-                "YMU Already Running",
-                0x40,  # MB_ICONINFORMATION
-            )
-            sys.exit(0)
-    except Exception as e:
-        logger.error(f"Error during instance check: {e}")
-        try:
-            user32.MessageBoxW(
-                0,
-                f"Failed to initialize application lock:\n{e}",
-                "YMU Initialization Error",
-                0x10,
-            )
-        except Exception:
-            pass
-        sys.exit(1)
+    return acquire_single_instance_mutex(WINDOW_TITLE)
 
 
 def _log_startup_info():
@@ -280,6 +172,13 @@ def cleanup_legacy_ymu_dir():
 
 
 def main():
+    from core.game.commandline import run_elevated_commandline_cli
+
+    cli_exit = run_elevated_commandline_cli(sys.argv[1:])
+    if cli_exit is not None:
+        sys.exit(cli_exit)
+
+    ensure_runtime_directories()
     setup_logging()
     _single_instance_mutex = _acquire_single_instance()
     _log_startup_info()
@@ -326,14 +225,23 @@ def main():
     update_app_icon(app, window, theme=theme_manager.current_theme)
     window.show()
     QTimer.singleShot(100, window.show_when_ready)
-    exit_code = app.exec()
-    app.removeEventFilter(focus_filter)
-    if not worker_manager.cleanup():
-        logger.warning(
-            "WorkerManager did not finish all background tasks before process exit."
-        )
-    # Explicitly keep reference to mutex until program exit
-    del _single_instance_mutex
+    exit_code = 0
+    try:
+        exit_code = app.exec()
+    finally:
+        app.removeEventFilter(focus_filter)
+        if not worker_manager.cleanup():
+            logger.warning(
+                "WorkerManager did not finish all background tasks before process exit."
+            )
+        try:
+            from core.http import close_session
+
+            close_session()
+        except Exception as e:
+            logger.debug(f"Error closing HTTP session: {e}")
+        # Explicitly keep reference to mutex until program exit
+        del _single_instance_mutex
     sys.exit(exit_code)
 
 
