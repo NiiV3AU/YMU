@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Moved Windows DLL injection from Python `ctypes` calls into an in-repo native 64-bit C extension (`core.win32._ymu_inject`) to isolate remote memory/thread Win32 APIs and release the GIL during injection waits.
+- Replaced PowerShell UAC prompts when editing `-nobattleye` in protected game folders with direct in-place YMU self-elevation and strict `commandline.txt` target validation.
+- Updated the bundled Lucide icon pack from v1.61.0 to v1.72.0.
+- Modularized Win32, game launcher, settings cards, modal dialogs, theme tokens, and cross-page event coordination (`AppBus`), while introducing connection-pooled HTTP requests and LRU-cached SVG rendering.
+
+### Fixed
+
+- Forwarded cooperative cancellation tokens cleanly into HTTP release checks and downloads so pre-cancelled tasks abort before making network requests.
+- Fixed an exclusive-task lock race condition in `WorkerManager` where delayed queued signals could release a newer task's active key, and ensured restart-timeout failures exit cleanly instead of starting a second unguarded instance.
+- Fixed update-check sequence tracking on duplicate triggers in `DownloadPage`, stripped `NUITKA_*` variables consistently during restarts and elevated self-launches, and deferred runtime directory creation until startup with clean HTTP session shutdown on exit.
+
 ## [1.2.0] - 2026-10-22
 
 ### Added
