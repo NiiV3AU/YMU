@@ -12,13 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Moved Windows DLL injection from Python `ctypes` calls into an in-repo native 64-bit C extension (`core.win32._ymu_inject`) to isolate remote memory/thread Win32 APIs and release the GIL during injection waits.
 - Replaced PowerShell UAC prompts when editing `-nobattleye` in protected game folders with direct in-place YMU self-elevation and strict `commandline.txt` target validation.
 - Updated the bundled Lucide icon pack from v1.61.0 to v1.72.0.
-- Modularized Win32, game launcher, settings cards, modal dialogs, theme tokens, and cross-page event coordination (`AppBus`), while introducing connection-pooled HTTP requests and LRU-cached SVG rendering.
+- Merged the Settings Maintenance and Other cards into a single Maintenance card, and modularized Win32, game launcher, settings cards, modal dialogs, theme tokens, and `AppBus` coordination alongside connection-pooled HTTP requests, LRU-cached SVG rendering, and deferred startup directory initialization.
 
 ### Fixed
 
-- Forwarded cooperative cancellation tokens cleanly into HTTP release checks and downloads so pre-cancelled tasks abort before making network requests.
-- Fixed an exclusive-task lock race condition in `WorkerManager` where delayed queued signals could release a newer task's active key, and ensured restart-timeout failures exit cleanly instead of starting a second unguarded instance.
-- Fixed update-check sequence tracking on duplicate triggers in `DownloadPage`, stripped `NUITKA_*` variables consistently during restarts and elevated self-launches, and deferred runtime directory creation until startup with clean HTTP session shutdown on exit.
+- Fixed an exclusive-task lock race condition in `WorkerManager` where delayed queued signals could release a newer task's active key, and ensured single-instance restart-timeout failures exit cleanly instead of starting a second unguarded instance.
+- Fixed update-check sequence tracking on duplicate triggers in `DownloadPage` so skipped checks no longer discard the active check's result.
+- Fixed disabled Lua bulk-action buttons (`Enable All` / `Disable All`) losing their border on empty lists, and prevented disabled `StatefulButton` controls from reacting to hover/focus icon swaps or keeping a pointing-hand cursor.
 
 ## [1.2.0] - 2026-10-22
 
