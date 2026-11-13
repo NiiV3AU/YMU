@@ -503,8 +503,9 @@ QPushButton#LuaHeaderAction:hover {
 }
 
 QPushButton#LuaHeaderAction:disabled {
+    background-color: transparent;
     color: #A6ACB4;
-    border-color: transparent;
+    border-color: #E3E6EA;
 }
 
 QPushButton#RefreshButton {

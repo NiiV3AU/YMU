@@ -2,7 +2,8 @@
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtWidgets import QFrame, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QFrame, QLabel, QWidget
 
 from core import settings as settings_manager
 
@@ -12,6 +13,7 @@ if TYPE_CHECKING:
     from ui.app_bus import AppBus
     from ui.i18n.localization_manager import LocalizationManager
     from ui.styles.theme_manager import ThemeManager
+    from ui.widgets.toggle_switch import ToggleSwitch
 
 
 class SettingsCard(QFrame):
@@ -53,6 +55,40 @@ class SettingsCard(QFrame):
 
     def on_mode_changed(self, mode: "MenuMode") -> None:
         """Invoked when the user toggles between Legacy and Enhanced editions."""
+
+    def _apply_legacy_only_state(
+        self,
+        is_legacy: bool,
+        label: QLabel,
+        toggle: "ToggleSwitch",
+        base_text: str,
+        active_tooltip: str,
+    ) -> None:
+        """Applies visual locking, ForbiddenCursor, and tooltip state for Legacy-only settings."""
+        toggle.setInteractive(is_legacy)
+        label.setEnabled(True)
+
+        if not is_legacy:
+            legacy_tooltip = self.loc_manager.tr(
+                "Settings.Notice.LegacyOnly", "Only available in YimMenu Legacy"
+            )
+            legacy_badge = self.loc_manager.tr(
+                "Settings.Badge.LegacyOnly", "Legacy only"
+            )
+            label.setText(f"{base_text} ({legacy_badge})")
+            label.setProperty("unsupported", "true")
+            label.setCursor(Qt.CursorShape.ForbiddenCursor)
+            toggle.setToolTip(legacy_tooltip)
+            label.setToolTip(legacy_tooltip)
+        else:
+            label.setText(base_text)
+            label.setProperty("unsupported", "false")
+            label.setCursor(Qt.CursorShape.ArrowCursor)
+            toggle.setToolTip(active_tooltip)
+            label.setToolTip(active_tooltip)
+
+        label.style().unpolish(label)
+        label.style().polish(label)
 
     def notify(
         self,

@@ -516,8 +516,9 @@ QPushButton#LuaHeaderAction:hover {
 }
 
 QPushButton#LuaHeaderAction:disabled {
+    background-color: transparent;
     color: #555555;
-    border-color: transparent;
+    border-color: #333333;
 }
 
 /* --- Lua Refresh Toolbar Button --- */

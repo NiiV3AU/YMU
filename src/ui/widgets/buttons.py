@@ -107,12 +107,26 @@ class StatefulButton(QPushButton):
             or not hasattr(self, "_icon_normal")
         ):
             return
-        if self.isChecked():
+        if not self.isEnabled():
+            super().setIcon(
+                self._icon_checked if self.isChecked() else self._icon_normal
+            )
+        elif self.isChecked():
             super().setIcon(self._icon_checked)
         elif self.underMouse() or self.hasFocus():
             super().setIcon(self._icon_hover)
         else:
             super().setIcon(self._icon_normal)
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.EnabledChange:
+            self.setCursor(
+                Qt.CursorShape.PointingHandCursor
+                if self.isEnabled()
+                else Qt.CursorShape.ArrowCursor
+            )
+            self.updateIcon()
 
     def enterEvent(self, event: QEnterEvent):
         super().enterEvent(event)

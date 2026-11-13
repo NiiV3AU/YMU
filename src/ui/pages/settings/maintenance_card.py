@@ -250,16 +250,59 @@ class MaintenanceCard(SettingsCard):
         self.sync_settings_from_disk()
 
     def sync_settings_from_disk(self) -> None:
-        """Reads console setting from active edition's settings.json."""
+        """Reads console setting from active edition's settings.json and updates mode state."""
         mode = self.get_mode()
-        val = settings_manager.get_setting(
-            "logging.external_console",
+        is_legacy = mode.key == "legacy"
+        base_text = self.loc_manager.tr(
+            "Settings.Other.DebugConsole", "Enable External Debug Console"
+        )
+        active_tooltip = self.loc_manager.tr(
+            "Settings.Other.Tooltip.Debug",
+            "Show YimMenu's external console window for detailed logs and debugging",
+        )
+        self._apply_legacy_only_state(
+            is_legacy,
+            self.debug_console_label,
+            self.debug_console_toggle,
+            base_text,
+            active_tooltip,
+        )
+
+        val = is_legacy and settings_manager.get_setting(
+            "debug.external_console",
             default=False,
             settings_file=mode.settings_file,
         )
         self.debug_console_toggle.blockSignals(True)
         self.debug_console_toggle.setChecked(bool(val))
         self.debug_console_toggle.blockSignals(False)
+        self._update_open_folder_button(mode)
+
+    def _update_open_folder_button(self, mode: "MenuMode") -> None:
+        """Updates text and tooltip of open folder and log buttons to match active edition."""
+        if mode.key == "enhanced":
+            text = self.loc_manager.tr(
+                "Settings.Btn.OpenYimV2Folder", "Open YimMenuV2 Folder"
+            )
+            tooltip = self.loc_manager.tr(
+                "Settings.Tooltip.OpenYimV2Folder",
+                "Open YimMenuV2 folder (%APPDATA%/YimMenuV2)",
+            )
+            log_text = self.loc_manager.tr(
+                "Settings.Btn.OpenV2Log", "Open YimMenuV2 Log"
+            )
+        else:
+            text = self.loc_manager.tr(
+                "Settings.Btn.OpenYimFolder", "Open YimMenu Folder"
+            )
+            tooltip = self.loc_manager.tr(
+                "Settings.Tooltip.OpenYimFolder",
+                "Open YimMenu folder (%APPDATA%/YimMenu)",
+            )
+            log_text = self.loc_manager.tr("Settings.Btn.OpenLog", "Open YimMenu Log")
+        self.btn_open_folder.setText(f"  {text}")
+        self.btn_open_folder.setToolTip(tooltip)
+        self.btn_open_log.setText(f"  {log_text}")
 
     @Slot(bool)
     def _on_toggle_focus_changed(self, has_focus: bool) -> None:
@@ -345,8 +388,10 @@ class MaintenanceCard(SettingsCard):
 
     @Slot(bool)
     def _on_debug_console_toggled(self, checked: bool) -> None:
+        if self.get_mode().key != "legacy":
+            return
         self._write_yim_setting(
-            "logging.external_console",
+            "debug.external_console",
             checked,
             toggle=self.debug_console_toggle,
         )
@@ -450,13 +495,13 @@ class MaintenanceCard(SettingsCard):
     @Slot()
     def _on_report_bug_clicked(self) -> None:
         self._open_link(
-            "https://github.com/NiiV3AU/YMU/issues/new?template=bug_report.md"
+            "https://github.com/NiiV3AU/YMU/issues/new?template=bug_report.yaml"
         )
 
     @Slot()
     def _on_request_feature_clicked(self) -> None:
         self._open_link(
-            "https://github.com/NiiV3AU/YMU/issues/new?template=feature_request.md"
+            "https://github.com/NiiV3AU/YMU/issues/new?template=feature_request.yaml"
         )
 
     def _open_link(self, path_or_url: str) -> None:

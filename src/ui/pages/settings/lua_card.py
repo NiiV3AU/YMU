@@ -1,10 +1,11 @@
 # lua_card.py - Lua script manager card with auto-reload, script lists, and bulk actions.
 import contextlib
+import logging
 import os
 import webbrowser
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QEvent, QObject, QSize, Qt, Slot
+from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, Slot
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -39,6 +40,8 @@ LUA_ROW_HEIGHT = 30
 LUA_LIST_FRAME_OVERHEAD = 6
 LUA_LIST_MIN_ROWS = 3
 LUA_LIST_MAX_ROWS = 7
+
+logger = logging.getLogger(__name__)
 
 
 class LuaManagerCard(SettingsCard):
@@ -261,6 +264,11 @@ class LuaManagerCard(SettingsCard):
         )
         self.btn_refresh_luas.clicked.connect(self._refresh_lua_lists)
 
+        self._refresh_enable_timer = QTimer(self)
+        self._refresh_enable_timer.setSingleShot(True)
+        self._refresh_enable_timer.setInterval(500)
+        self._refresh_enable_timer.timeout.connect(self._enable_btn_refresh_luas)
+
         footer_layout.addWidget(self.btn_open_scripts_folder)
         footer_layout.addStretch()
         footer_layout.addWidget(self.btn_refresh_luas)
@@ -290,7 +298,23 @@ class LuaManagerCard(SettingsCard):
 
     def sync_settings_from_disk(self) -> None:
         mode = self.get_mode()
-        val = settings_manager.get_setting(
+        is_legacy = mode.key == "legacy"
+        base_text = self.loc_manager.tr(
+            "Settings.Lua.AutoReload", "Auto-reload changed scripts"
+        )
+        active_tooltip = self.loc_manager.tr(
+            "Settings.Lua.Tooltip.AutoReload",
+            "Automatically re-apply changes when Lua script files are saved",
+        )
+        self._apply_legacy_only_state(
+            is_legacy,
+            self.auto_reload_label,
+            self.auto_reload_toggle,
+            base_text,
+            active_tooltip,
+        )
+
+        val = is_legacy and settings_manager.get_setting(
             "lua.enable_auto_reload_changed_scripts",
             default=False,
             settings_file=mode.settings_file,
@@ -309,6 +333,8 @@ class LuaManagerCard(SettingsCard):
 
     @Slot(bool)
     def _on_auto_reload_toggled(self, checked: bool) -> None:
+        if self.get_mode().key != "legacy":
+            return
         self._write_yim_setting(
             "lua.enable_auto_reload_changed_scripts",
             checked,
@@ -411,10 +437,14 @@ class LuaManagerCard(SettingsCard):
 
             self._update_header_counts(available)
             self._update_list_heights()
-
+        except Exception:
+            logger.exception("Failed to refresh Lua script lists")
         finally:
-            self.btn_refresh_luas.stop_animation()
-            self.btn_refresh_luas.setEnabled(True)
+            self._refresh_enable_timer.start()
+
+    @Slot()
+    def _enable_btn_refresh_luas(self) -> None:
+        self.btn_refresh_luas.setEnabled(True)
 
     def _add_script_row(
         self,
@@ -679,4 +709,4 @@ class LuaManagerCard(SettingsCard):
 
     @Slot()
     def _on_discover_luas_clicked(self) -> None:
-        webbrowser.open("https://github.com/YimMenu-Lua")
+        webbrowser.open("https://github.com/orgs/YimMenu-Lua/repositories")
