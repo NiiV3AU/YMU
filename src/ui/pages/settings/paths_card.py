@@ -16,6 +16,7 @@ from core import process_manager
 from core.config import get_config
 from core.game.launcher import invalidate_gta_dir_cache
 from core.maintenance import FslStatus, get_fsl_status
+from core.models import ContextualError, TaskContext
 from core.paths import resource_path
 from ui.pages.settings.base_card import SettingsCard
 from ui.styles.tokens import DARK_PALETTE, LIGHT_PALETTE
@@ -55,7 +56,8 @@ class PathsCard(SettingsCard):
             parent=parent,
         )
         self._cached_gta_dir: dict[str, str | None] = {}
-        self._nobattleye_toggle_ctx: tuple[str, str] | None = None
+        self._nobattleye_toggle_ctx: tuple[str, str | None] | None = None
+        self._active_nobattleye_toggles: set[str] = set()
 
         config = get_config()
         link_button_colors = {
@@ -217,10 +219,19 @@ class PathsCard(SettingsCard):
         layout.addSpacing(8)
         layout.addLayout(fsl_status_row)
         layout.addSpacing(4)
-        layout.addWidget(self.btn_fsl_help, alignment=Qt.AlignmentFlag.AlignLeft)
+        layout.addWidget(self.btn_fsl_help, alignment=Qt.AlignmentFlag.AlignLeading)
 
+        self.loc_manager.layout_direction_changed.connect(self._update_fsl_arrow_icon)
         if self.app_bus is not None:
             self.app_bus.gta_dir_changed.connect(self._on_external_gta_dir_changed)
+
+    @Slot(object)
+    def _update_fsl_arrow_icon(self, direction: Qt.LayoutDirection) -> None:
+        is_rtl = direction == Qt.LayoutDirection.RightToLeft
+        fsl_icon = "arrow-left.svg" if is_rtl else "arrow-right.svg"
+        self.btn_fsl_help.setIconPath(
+            resource_path(os.path.join("assets", "icons", fsl_icon))
+        )
 
     def focusable_widgets(self) -> list[QWidget]:
         return [
@@ -235,6 +246,9 @@ class PathsCard(SettingsCard):
         ]
 
     def on_mode_changed(self, mode: "MenuMode") -> None:
+        self.nobattleye_toggle.setEnabled(
+            mode.key not in self._active_nobattleye_toggles
+        )
         self._update_nobattleye_toggle_state()
 
     @Slot()
@@ -392,31 +406,71 @@ class PathsCard(SettingsCard):
 
     @Slot()
     def _open_risks_page(self) -> None:
+        if self.app_bus is not None:
+            self.app_bus.navigate("risks")
+            return
         main_win = self.window()
         show_fn = getattr(main_win, "show_risks_page", None)
         if callable(show_fn):
             show_fn()
-            return
-        if self.app_bus is not None:
-            self.app_bus.navigate("risks")
 
     @staticmethod
     def _run_nobattleye_toggle(
-        mode_key: str, checked: bool, gta_dir: str
-    ) -> tuple[str, bool, str, bool]:
+        mode_key: str,
+        mode_val: "MenuMode",
+        checked: bool,
+        cached_dir: str | None,
+    ) -> tuple[str, bool, str | None, bool, bool]:
+        gta_dir = cached_dir or process_manager.get_gta_directory(mode_val)
+        if not gta_dir or not os.path.isdir(gta_dir):
+            return (mode_key, checked, None, False, False)
         success = process_manager.set_nobattleye_enabled(gta_dir, checked)
-        return (mode_key, checked, gta_dir, success)
+        disk_state = (
+            checked if success else process_manager.is_nobattleye_enabled(gta_dir)
+        )
+        return (mode_key, checked, gta_dir, success, disk_state)
 
     @Slot(bool)
     def _on_nobattleye_toggled(self, checked: bool) -> None:
         mode_val = self.get_mode()
         mode_key = getattr(mode_val, "key", str(mode_val))
         gta_dir = self._cached_gta_dir.get(mode_key)
+
+        self._active_nobattleye_toggles.add(mode_key)
+        self.nobattleye_toggle.setEnabled(False)
+        self._nobattleye_toggle_ctx = (mode_key, gta_dir)
+
+        started = self.worker_manager.run_exclusive(
+            f"nobattleye_toggle_{mode_key}",
+            self._run_nobattleye_toggle,
+            mode_key,
+            mode_val,
+            checked,
+            gta_dir,
+            context=TaskContext(mode_key=mode_key),
+            on_finished=self._on_nobattleye_toggle_finished,
+            on_error=self._on_nobattleye_toggle_error,
+        )
+        if not started:
+            self._active_nobattleye_toggles.discard(mode_key)
+            self.nobattleye_toggle.setEnabled(True)
+
+    @Slot(object)
+    def _on_nobattleye_toggle_finished(
+        self, result: tuple[str, bool, str | None, bool, bool]
+    ) -> None:
+        mode_key, checked, gta_dir, success, current_state = result
+        self._active_nobattleye_toggles.discard(mode_key)
+        if gta_dir:
+            self._cached_gta_dir[mode_key] = gta_dir
+        curr_mode = self.get_mode()
+        curr_key = getattr(curr_mode, "key", str(curr_mode))
+        self.nobattleye_toggle.setEnabled(
+            curr_key not in self._active_nobattleye_toggles
+        )
+        if curr_key != mode_key:
+            return
         if not gta_dir:
-            gta_dir = process_manager.get_gta_directory(mode_val)
-            if gta_dir:
-                self._cached_gta_dir[mode_key] = gta_dir
-        if not gta_dir or not os.path.isdir(gta_dir):
             self.nobattleye_toggle.blockSignals(True)
             self.nobattleye_toggle.setChecked(False)
             self.nobattleye_toggle.blockSignals(False)
@@ -429,32 +483,6 @@ class PathsCard(SettingsCard):
                 icon_type="error",
                 duration=6000,
             )
-            return
-
-        self.nobattleye_toggle.setEnabled(False)
-        self._nobattleye_toggle_ctx = (mode_key, gta_dir)
-
-        started = self.worker_manager.run_exclusive(
-            f"nobattleye_toggle_{mode_key}",
-            self._run_nobattleye_toggle,
-            mode_key,
-            checked,
-            gta_dir,
-            on_finished=self._on_nobattleye_toggle_finished,
-            on_error=self._on_nobattleye_toggle_error,
-        )
-        if not started:
-            self.nobattleye_toggle.setEnabled(True)
-
-    @Slot(object)
-    def _on_nobattleye_toggle_finished(
-        self, result: tuple[str, bool, str, bool]
-    ) -> None:
-        mode_key, checked, gta_dir, success = result
-        self.nobattleye_toggle.setEnabled(True)
-        curr_mode = self.get_mode()
-        curr_key = getattr(curr_mode, "key", str(curr_mode))
-        if curr_key != mode_key:
             return
         if success:
             if checked:
@@ -482,7 +510,6 @@ class PathsCard(SettingsCard):
                     icon_type="info",
                 )
         else:
-            current_state = process_manager.is_nobattleye_enabled(gta_dir)
             self.nobattleye_toggle.blockSignals(True)
             self.nobattleye_toggle.setChecked(current_state)
             self.nobattleye_toggle.blockSignals(False)
@@ -508,21 +535,23 @@ class PathsCard(SettingsCard):
 
     @Slot(Exception)
     def _on_nobattleye_toggle_error(self, exc: Exception) -> None:
-        self.nobattleye_toggle.setEnabled(True)
-        if not self._nobattleye_toggle_ctx:
-            return
-        mode_key, gta_dir = self._nobattleye_toggle_ctx
+        actual_error = exc.cause if isinstance(exc, ContextualError) else exc
+        mode_key = getattr(exc, "mode_key", None)
+        if mode_key is None and self._nobattleye_toggle_ctx:
+            mode_key = self._nobattleye_toggle_ctx[0]
+        if mode_key:
+            self._active_nobattleye_toggles.discard(mode_key)
         curr_mode = self.get_mode()
         curr_key = getattr(curr_mode, "key", str(curr_mode))
-        if curr_key != mode_key:
+        self.nobattleye_toggle.setEnabled(
+            curr_key not in self._active_nobattleye_toggles
+        )
+        if mode_key and curr_key != mode_key:
             return
-        current_state = process_manager.is_nobattleye_enabled(gta_dir)
-        self.nobattleye_toggle.blockSignals(True)
-        self.nobattleye_toggle.setChecked(current_state)
-        self.nobattleye_toggle.blockSignals(False)
+        self._update_nobattleye_toggle_state()
         self.notify(
             self.loc_manager.tr("Common.Error", "Error"),
-            str(exc),
+            str(actual_error),
             icon_type="error",
         )
 
@@ -568,9 +597,10 @@ class PathsCard(SettingsCard):
         curr_mode = self.get_mode()
         curr_key = getattr(curr_mode, "key", str(curr_mode))
         if curr_key == mode_key:
-            self.nobattleye_toggle.blockSignals(True)
-            self.nobattleye_toggle.setChecked(is_enabled)
-            self.nobattleye_toggle.blockSignals(False)
+            if mode_key not in self._active_nobattleye_toggles:
+                self.nobattleye_toggle.blockSignals(True)
+                self.nobattleye_toggle.setChecked(is_enabled)
+                self.nobattleye_toggle.blockSignals(False)
             self._apply_fsl_status(status)
 
     def _apply_fsl_status(self, status: FslStatus) -> None:

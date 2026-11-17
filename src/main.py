@@ -240,8 +240,14 @@ def main():
             close_session()
         except Exception as e:
             logger.debug(f"Error closing HTTP session: {e}")
-        # Explicitly keep reference to mutex until program exit
-        del _single_instance_mutex
+        if isinstance(_single_instance_mutex, int) and _single_instance_mutex:
+            try:
+                from core.win32.handles import WinHandle
+
+                WinHandle(_single_instance_mutex).close()
+            except Exception as e:
+                logger.debug(f"Error closing single-instance mutex handle: {e}")
+        _single_instance_mutex = None
     sys.exit(exit_code)
 
 

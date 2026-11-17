@@ -298,22 +298,16 @@ class GitHubAPIProvider(ReleaseProvider):
                 )
 
                 if remaining == "0" or "rate limit" in response.text.lower():
-                    if cached_data is not None:
-                        logger.warning(
-                            f"GitHub API rate limit hit for {self.repository}. Falling back to cached release."
-                        )
-                        return cached_data
-                    else:
-                        wait_min = (
-                            max(1, int((reset_time - time.time()) / 60))
-                            if reset_time
-                            else None
-                        )
-                        wait_msg = f" Resets in {wait_min} min." if wait_min else ""
-                        raise RateLimitException(
-                            f"GitHub API rate limit exceeded.{wait_msg}",
-                            reset_timestamp=reset_time,
-                        )
+                    wait_min = (
+                        max(1, int((reset_time - time.time()) / 60))
+                        if reset_time
+                        else None
+                    )
+                    wait_msg = f" Resets in {wait_min} min." if wait_min else ""
+                    raise RateLimitException(
+                        f"GitHub API rate limit exceeded.{wait_msg}",
+                        reset_timestamp=reset_time,
+                    )
 
             response.raise_for_status()
             data = response.json()
@@ -341,7 +335,7 @@ class GitHubAPIProvider(ReleaseProvider):
 
             checksum = extract_checksum_from_release(release_notes)
 
-            if checksum is None:
+            if checksum is None and self.asset_extension:
                 logger.warning(
                     f"No SHA256 checksum found in the release notes for "
                     f"'{version_tag}' ({self.api_url}). Integrity cannot be "
@@ -381,11 +375,6 @@ class GitHubAPIProvider(ReleaseProvider):
             )
             return None
         except requests.exceptions.RequestException as e:
-            if cached_data is not None:
-                logger.warning(
-                    f"Network error fetching release for {self.repository}: {e}. Using cached data."
-                )
-                return cached_data
             logger.error(f"A network error occurred: {e}")
             return None
         except Exception:

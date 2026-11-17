@@ -282,15 +282,10 @@ class NotificationManager(QObject):
         action_callback=None,
         tag: str | None = None,
     ):
-        # Limit active notifications to 4 to prevent overflow off screen
-        active = [n for n in self.notifications if not getattr(n, "is_closing", False)]
-        if len(active) >= 4:
-            active[0].close_animation()
-
-        # If a tag is specified, update an existing notification with that tag in place
+        # If a tag is specified, update an active (non-closing) notification with that tag in place
         if tag is not None:
             for n in self.notifications:
-                if getattr(n, "tag", None) == tag:
+                if getattr(n, "tag", None) == tag and not n.is_closing:
                     n.update_content(
                         title=title,
                         message=message,
@@ -299,7 +294,7 @@ class NotificationManager(QObject):
                         action_text=action_text,
                         action_callback=action_callback,
                     )
-                    self._reposition_notifications()
+                    self.reposition_notifications()
                     return
         else:
             for n in self.notifications:

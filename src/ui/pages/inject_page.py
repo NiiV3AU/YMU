@@ -458,14 +458,14 @@ class InjectPage(QWidget):
     @Slot()
     def show_inject_info_dialog(self):
         start_gta_default = (
-            "1. Select your launcher\n2. Press [Start GTA V]\n3. Read the next step ↗"
+            "1. Select your launcher\n2. Press [Start GTA V]\n3. Read the next step"
         )
         start_gta_text = self.loc_manager.tr(
             "Inject.Help.StartGtaSteps", start_gta_default
         )
 
         inject_default = (
-            "1. Start GTA V (↖ Previous Step)\n"
+            "1. Start GTA V (Previous Step)\n"
             "2. Wait for the game's start screen/menu\n"
             "3. Click on [Inject YimMenu]\n"
             "4. Wait for YimMenu to finish loading\n"

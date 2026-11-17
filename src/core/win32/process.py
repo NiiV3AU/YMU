@@ -112,23 +112,6 @@ def is_process_running(pid: int) -> bool:
     return pid_exists(pid)
 
 
-def _resolve_iter_processes(
-    func: Callable[[], list[tuple[int, str]]] | None = None,
-) -> Callable[[], list[tuple[int, str]]]:
-    if func is not None:
-        return func
-    pm = sys.modules.get("core.process_manager")
-    if pm is not None:
-        pm_func = getattr(pm, "_iter_processes", None)
-        if pm_func is not None and (
-            hasattr(pm_func, "assert_called")
-            or hasattr(pm_func, "return_value")
-            or type(pm_func).__name__ in ("Mock", "MagicMock")
-        ):
-            return pm_func
-    return _iter_processes
-
-
 def find_gta_pid(
     target_executables: tuple[str, ...],
     *,
@@ -145,7 +128,7 @@ def find_gta_pid(
     :return: The process ID (PID) if found, otherwise None.
     """
     targets = tuple(t.lower() for t in target_executables)
-    fn = _resolve_iter_processes(iter_func)
+    fn = iter_func if iter_func is not None else _iter_processes
     try:
         for pid, name in fn():
             if name and name.lower() in targets:
@@ -170,7 +153,7 @@ def is_battleye_running(
     Fails open (returns False) on any scan error so a flaky check can never
     block an otherwise valid injection.
     """
-    fn = _resolve_iter_processes(iter_func)
+    fn = iter_func if iter_func is not None else _iter_processes
     try:
         for _pid, name in fn():
             if name and name.lower() in BATTLEYE_EXECUTABLES:

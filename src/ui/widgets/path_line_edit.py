@@ -33,7 +33,6 @@ class PathLineEdit(QLineEdit):
         loc_manager=None,
         browse_icon: str = "folder-search.svg",
         parent: QWidget | None = None,
-        **_kwargs,
     ):
         super().__init__(parent)
         self.theme_manager = theme_manager

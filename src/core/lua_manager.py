@@ -130,10 +130,16 @@ def bulk_toggle_scripts(mode: "MenuMode", disable: bool) -> int:
     if not os.path.isdir(src_dir):
         return 0
 
-    os.makedirs(dst_dir, exist_ok=True)
+    try:
+        os.makedirs(dst_dir, exist_ok=True)
+        entries = os.listdir(src_dir)
+    except OSError as e:
+        logger.warning("Could not access Lua script directories (%s): %s", src_dir, e)
+        return 0
+
     moved_count = 0
 
-    for item in os.listdir(src_dir):
+    for item in entries:
         if item.lower().endswith(".lua"):
             src_file = os.path.join(src_dir, item)
             dst_file = os.path.join(dst_dir, item)

@@ -16,7 +16,6 @@ from PySide6.QtGui import (
 )
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
-    QAbstractButton,
     QApplication,
     QComboBox,
     QMainWindow,
@@ -221,26 +220,6 @@ def clear_icon_cache() -> None:
     """Clears the LRU caches for SVG icons and pixmaps."""
     _cached_colored_icon.cache_clear()
     _cached_colored_pixmap.cache_clear()
-
-
-def adjust_button_to_text(
-    button: QAbstractButton,
-    min_width: int = 0,
-    padding: int = 40,
-) -> int:
-    """Dynamically sizes a button to fit its current text without clipping.
-
-    The padding argument must cover whatever the stylesheet adds around the
-    label: dark.qss sets `padding: 10px 18px` plus a 2px transparent border on
-    QPushButton, so 2 * (18 + 2) = 40. A hard-coded width clips the moment a
-    translation is longer than the string the width was chosen for.
-    """
-    button.ensurePolished()
-    button.adjustSize()
-    needed = button.sizeHint().width()
-    if needed > button.width() or min_width > button.width():
-        button.setFixedWidth(max(min_width, needed))
-    return button.width()
 
 
 def adjust_combobox_to_contents(

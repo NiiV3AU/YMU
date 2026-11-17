@@ -7,7 +7,7 @@ from pathlib import Path
 
 logger = logging.getLogger(__name__)
 
-LOCAL_VERSION = "v1.2.0"
+LOCAL_VERSION = "v1.2.1"
 APP_URL = "https://github.com/NiiV3AU/YMU"
 USER_AGENT = f"YMU/{LOCAL_VERSION} (+{APP_URL})"
 WINDOW_TITLE = "YimMenuUpdater | NV3"
@@ -109,7 +109,18 @@ def is_compiled() -> bool:
             and sys.argv[0].lower().endswith(".exe")
             and not os.path.basename(sys.argv[0])
             .lower()
-            .startswith(("python", "pytest"))
+            .startswith(
+                (
+                    "python",
+                    "pytest",
+                    "py.exe",
+                    "coverage",
+                    "uv",
+                    "ruff",
+                    "ty",
+                    "pyrefly",
+                )
+            )
         )
     )
 
@@ -149,8 +160,17 @@ def cleanup_old_runtime_dirs() -> None:
     ]
 
     current_version = LOCAL_VERSION.removeprefix("v")
-    protected_names = {LOCAL_VERSION, current_version, f"v{current_version}"}
+    protected_names = {
+        LOCAL_VERSION,
+        current_version,
+        f"v{current_version}",
+        f"{current_version}.0",
+        f"v{current_version}.0",
+    }
     version_pattern = re.compile(r"^v?\d+(\.\d+)*$")
+    exe_abs = (
+        os.path.normcase(os.path.abspath(sys.executable)) if sys.executable else ""
+    )
 
     for base_dir in candidates:
         if not os.path.isdir(base_dir):
@@ -163,6 +183,12 @@ def cleanup_old_runtime_dirs() -> None:
                     continue
 
                 if entry in protected_names:
+                    continue
+
+                entry_abs = os.path.normcase(os.path.abspath(entry_path))
+                if exe_abs and (
+                    exe_abs == entry_abs or exe_abs.startswith(entry_abs + os.sep)
+                ):
                     continue
 
                 # Only target subdirectories matching a version schema

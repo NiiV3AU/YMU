@@ -5,7 +5,7 @@ import os
 import webbrowser
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QEvent, QObject, QSize, Qt, QTimer, Slot
+from PySide6.QtCore import QEvent, QMetaMethod, QObject, QSize, Qt, QTimer, Slot
 from PySide6.QtGui import QKeyEvent
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -292,6 +292,11 @@ class LuaManagerCard(SettingsCard):
             self.btn_discover_luas,
         ]
 
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.LayoutDirectionChange:
+            self._refresh_lua_lists()
+
     def on_mode_changed(self, mode: "MenuMode") -> None:
         self.sync_settings_from_disk()
         self._refresh_lua_lists()
@@ -512,6 +517,11 @@ class LuaManagerCard(SettingsCard):
         new_direction: str,
     ) -> bool:
         """Transfers an item incrementally between lists without full reconstruction."""
+        for row in range(to_list.count()):
+            existing = to_list.item(row)
+            if self._get_item_script_name(existing).lower() == script_name.lower():
+                return False
+
         found_row = -1
         for row in range(from_list.count()):
             it = from_list.item(row)
@@ -525,8 +535,10 @@ class LuaManagerCard(SettingsCard):
         item = from_list.item(found_row)
         old_widget = from_list.itemWidget(item)
         if isinstance(old_widget, LuaScriptItemWidget):
-            with contextlib.suppress(RuntimeError, TypeError):
-                old_widget.actionClicked.disconnect()
+            action_sig = QMetaMethod.fromSignal(old_widget.actionClicked)
+            if old_widget.isSignalConnected(action_sig):
+                with contextlib.suppress(RuntimeError, TypeError):
+                    old_widget.actionClicked.disconnect()
             old_widget.cleanup()
         if old_widget is not None:
             from_list.removeItemWidget(item)
@@ -600,35 +612,66 @@ class LuaManagerCard(SettingsCard):
         else:
             self._refresh_lua_lists()
 
-    @Slot()
-    def _on_enable_all_scripts_clicked(self) -> None:
+    @staticmethod
+    def _run_bulk_toggle_scripts(
+        mode_key: str, mode: "MenuMode", *, disable: bool
+    ) -> tuple[str, bool, int]:
+        moved = bulk_toggle_scripts(mode, disable=disable)
+        return (mode_key, disable, moved)
+
+    def _start_bulk_toggle(self, *, disable: bool) -> None:
         mode = self.get_mode()
-        moved = bulk_toggle_scripts(mode, disable=False)
-        self._refresh_lua_lists()
+        mode_key = mode.key
+        self.btn_enable_all_scripts.setEnabled(False)
+        self.btn_disable_all_scripts.setEnabled(False)
+        started = self.worker_manager.run_exclusive(
+            f"lua_bulk_{mode_key}",
+            self._run_bulk_toggle_scripts,
+            mode_key,
+            mode,
+            disable=disable,
+            on_finished=self._on_bulk_toggle_finished,
+            on_error=self._on_bulk_toggle_error,
+        )
+        if not started:
+            self._refresh_lua_lists()
+
+    @Slot(object)
+    def _on_bulk_toggle_finished(self, result: tuple[str, bool, int]) -> None:
+        mode_key, disable, moved = result
+        if mode_key == self.get_mode().key:
+            self._refresh_lua_lists()
         if moved > 0:
+            if disable:
+                msg_key = "Settings.Notify.LuaSafeModeEnabled"
+                msg_default = "{0} script(s) moved to disabled (Safe Mode)."
+                icon_type = "info"
+            else:
+                msg_key = "Settings.Notify.LuaSafeModeDisabled"
+                msg_default = "{0} script(s) re-enabled."
+                icon_type = "success"
             self.notify(
                 self.loc_manager.tr("Settings.Header.Lua", "Lua Settings"),
-                self.loc_manager.tr(
-                    "Settings.Notify.LuaSafeModeDisabled",
-                    "{0} script(s) re-enabled.",
-                ).format(moved),
-                icon_type="success",
+                self.loc_manager.tr(msg_key, msg_default).format(moved),
+                icon_type=icon_type,
             )
+
+    @Slot(Exception)
+    def _on_bulk_toggle_error(self, error: Exception) -> None:
+        self._refresh_lua_lists()
+        self.notify(
+            self.loc_manager.tr("Common.Error", "Error"),
+            str(error),
+            icon_type="error",
+        )
+
+    @Slot()
+    def _on_enable_all_scripts_clicked(self) -> None:
+        self._start_bulk_toggle(disable=False)
 
     @Slot()
     def _on_disable_all_scripts_clicked(self) -> None:
-        mode = self.get_mode()
-        moved = bulk_toggle_scripts(mode, disable=True)
-        self._refresh_lua_lists()
-        if moved > 0:
-            self.notify(
-                self.loc_manager.tr("Settings.Header.Lua", "Lua Settings"),
-                self.loc_manager.tr(
-                    "Settings.Notify.LuaSafeModeEnabled",
-                    "{0} script(s) moved to disabled (Safe Mode).",
-                ).format(moved),
-                icon_type="info",
-            )
+        self._start_bulk_toggle(disable=True)
 
     def _enable_selected_scripts(self) -> None:
         selected_items = self.disabled_scripts_list.selectedItems()

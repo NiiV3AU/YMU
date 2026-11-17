@@ -69,22 +69,9 @@ def http_get(
     cancel_event: threading.Event | None = None,
     **kwargs: Any,
 ) -> requests.Response:
-    """Executes an HTTP GET request using the shared connection-pooled session.
-
-    If requests.get has been patched (e.g. in test suites), delegates to the
-    patched function so existing test harnesses remain functional.
-    """
+    """Executes an HTTP GET request using the shared connection-pooled session."""
     if cancel_event is not None and cancel_event.is_set():
         raise RuntimeError("Operation cancelled")
 
-    req_get = getattr(requests, "get", None)
-    if req_get is not None and (
-        hasattr(req_get, "assert_called")
-        or hasattr(req_get, "return_value")
-        or type(req_get).__name__ in ("Mock", "MagicMock")
-    ):
-        return req_get(url, *args, **kwargs)
-
     session = get_session()
-    # Merge custom headers with session defaults
     return session.get(url, *args, **kwargs)

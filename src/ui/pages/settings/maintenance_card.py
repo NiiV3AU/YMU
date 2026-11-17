@@ -233,6 +233,11 @@ class MaintenanceCard(SettingsCard):
         )
         layout.addWidget(self.btn_about, alignment=Qt.AlignmentFlag.AlignCenter)
 
+        self._update_btn_reset_timer = QTimer(self)
+        self._update_btn_reset_timer.setSingleShot(True)
+        self._update_btn_reset_timer.setInterval(5000)
+        self._update_btn_reset_timer.timeout.connect(self._reset_check_updates_btn_text)
+
     def focusable_widgets(self) -> list[QWidget]:
         return [
             self.btn_reset_caches,
@@ -330,7 +335,15 @@ class MaintenanceCard(SettingsCard):
             mode_key,
             mode,
             on_finished=self._on_reset_caches_finished,
-            on_error=self._on_task_error,
+            on_error=self._on_cache_reset_error,
+        )
+
+    @Slot(Exception)
+    def _on_cache_reset_error(self, error: Exception) -> None:
+        self.notify(
+            self.loc_manager.tr("Common.Error", "Error"),
+            str(error),
+            icon_type="error",
         )
 
     @Slot(object)
@@ -398,12 +411,14 @@ class MaintenanceCard(SettingsCard):
 
     @Slot()
     def _handle_check_for_updates(self) -> None:
+        self._update_btn_reset_timer.stop()
         self.btn_check_for_updates.setEnabled(False)
         self.btn_check_for_updates.start_animation()
 
         started = self.worker_manager.run_exclusive(
             "ymu_update",
             update_checker.check_for_updates,
+            pass_cancel_event=True,
             on_finished=self._on_update_check_finished,
             on_error=self._on_task_error,
         )
@@ -428,7 +443,7 @@ class MaintenanceCard(SettingsCard):
             self.btn_check_for_updates.setText(
                 self.loc_manager.tr("Settings.Btn.UpToDate", "YMU is up-to-date")
             )
-            QTimer.singleShot(5000, self._reset_check_updates_btn_text)
+            self._update_btn_reset_timer.start()
         elif status == update_checker.STATUS_UPDATE_AVAILABLE:
             title = self.loc_manager.tr(
                 "Settings.Update.AvailableTitle", "Update Available"

@@ -92,6 +92,7 @@ class MainWindow(QMainWindow):
         self.sidebar_widget = QWidget()
         self.sidebar_widget.setObjectName("Sidebar")
         sidebar_layout = QVBoxLayout(self.sidebar_widget)
+        sidebar_layout.setContentsMargins(4, 9, 4, 9)
         self.sidebar_widget.setFixedWidth(200)
 
         self.content_stack = AnimatedStackedWidget(

@@ -40,11 +40,16 @@ def parse_version_tuple(v: str) -> tuple[int, int, int]:
     return (nums[0], nums[1], nums[2])
 
 
-def check_for_updates():
+def check_for_updates(
+    cancel_event: threading.Event | None = None,
+) -> tuple[str, str]:
     """
     Returns tuple: (STATUS_CODE, DATA)
     DATA is either the remote version string or the error message/object.
     """
+    if cancel_event is not None and cancel_event.is_set():
+        return (STATUS_ERROR, "Cancelled")
+
     current_time = time.time()
 
     with _update_cache_lock:
@@ -58,7 +63,10 @@ def check_for_updates():
         provider = release_service.GitHubAPIProvider(
             repository=REPO, asset_extension=""
         )
-        latest_release = provider.get_latest_release()
+        latest_release = provider.get_latest_release(cancel_event=cancel_event)
+
+        if cancel_event is not None and cancel_event.is_set():
+            return (STATUS_ERROR, "Cancelled")
 
         if not latest_release:
             err_res = (STATUS_ERROR, "Could not fetch release info")

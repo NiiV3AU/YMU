@@ -45,7 +45,7 @@ QPushButton#SidebarButton {
     font-size: 16px;
     text-align: left;
     border-radius: 10px; /* @radius */
-    margin: 4px 8px;
+    margin: 4px 4px;
     spacing: 10px;
 }
 
@@ -335,7 +335,7 @@ QComboBox::drop-down {
 }
 
 QComboBox::down-arrow {
-    image: url({ASSET_PATH}/chevron-down.svg);
+    image: url("{ASSET_PATH}/chevron-down.svg");
     width: 20px;
     height: 20px;
     padding-right: 10px;

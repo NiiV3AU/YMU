@@ -55,6 +55,29 @@ def _detect_encoding(path: str) -> str:
     return "utf-8-sig"
 
 
+def _read_commandline_text(
+    path: str, encoding: str, *, newline: str | None = None
+) -> str:
+    """Read commandline.txt and strip a UTF-16 BE BOM that Python leaves intact."""
+    with open(
+        path,
+        encoding=encoding,
+        errors="surrogateescape",
+        newline=newline,
+    ) as f:
+        content = f.read()
+    if encoding == "utf-16-be":
+        return content.lstrip("\ufeff")
+    return content
+
+
+def _format_commandline_for_write(content: str, write_enc: str) -> str:
+    """Ensure UTF-16 BE files retain their leading BOM when written back."""
+    if write_enc == "utf-16-be" and not content.startswith("\ufeff"):
+        return f"\ufeff{content}"
+    return content
+
+
 def _remove_nobattleye_token(content: str) -> str:
     """Removes the -nobattleye token from commandline.txt content while strictly
     preserving other arguments, spacing (including tabs and spaces inside quotes),
@@ -85,8 +108,7 @@ def is_nobattleye_enabled(gta_dir: str | None) -> bool:
             return False
         enc = _detect_encoding(path)
         try:
-            with open(path, encoding=enc, errors="surrogateescape") as f:
-                content = f.read()
+            content = _read_commandline_text(path, enc)
             return bool(re.search(r"(?i)(?:^|\s)-nobattleye(?:\s|$)", content))
         except OSError:
             return False
@@ -308,40 +330,6 @@ def _elevated_delete_file(path: str) -> bool:
         return False
 
 
-def _resolve_elevated_write(
-    func: Callable[[str, str, str], bool] | None = None,
-) -> Callable[[str, str, str], bool]:
-    if func is not None:
-        return func
-    pm = sys.modules.get("core.process_manager")
-    if pm is not None:
-        pm_func = getattr(pm, "_elevated_write_file", None)
-        if pm_func is not None and (
-            hasattr(pm_func, "assert_called")
-            or hasattr(pm_func, "return_value")
-            or type(pm_func).__name__ in ("Mock", "MagicMock")
-        ):
-            return pm_func
-    return _elevated_write_file
-
-
-def _resolve_elevated_delete(
-    func: Callable[[str], bool] | None = None,
-) -> Callable[[str], bool]:
-    if func is not None:
-        return func
-    pm = sys.modules.get("core.process_manager")
-    if pm is not None:
-        pm_func = getattr(pm, "_elevated_delete_file", None)
-        if pm_func is not None and (
-            hasattr(pm_func, "assert_called")
-            or hasattr(pm_func, "return_value")
-            or type(pm_func).__name__ in ("Mock", "MagicMock")
-        ):
-            return pm_func
-    return _elevated_delete_file
-
-
 def _cleanup_temp_file(temp_path: str) -> None:
     if os.path.isfile(temp_path):
         try:
@@ -386,13 +374,7 @@ def _apply_nobattleye_direct(
         existing = ""
         if os.path.isfile(path):
             try:
-                with open(
-                    path,
-                    encoding=enc,
-                    errors="surrogateescape",
-                    newline="",
-                ) as f:
-                    existing = f.read()
+                existing = _read_commandline_text(path, enc, newline="")
             except OSError as e:
                 logger.error(f"Could not read existing commandline.txt: {e}")
                 return (False, None)
@@ -402,15 +384,16 @@ def _apply_nobattleye_direct(
         if new_content and not new_content.endswith(("\r\n", "\n")):
             new_content += newline
         new_content += f"-nobattleye{newline}"
+        payload = _format_commandline_for_write(new_content, write_enc)
 
         try:
-            _write_temp_and_replace(path, new_content, write_enc)
+            _write_temp_and_replace(path, payload, write_enc)
             logger.info(f"Added -nobattleye to {path}")
             return (True, None)
         except PermissionError:
             return (
                 False,
-                _ElevationTask(path=path, content=new_content, encoding=write_enc),
+                _ElevationTask(path=path, content=payload, encoding=write_enc),
             )
         except (OSError, UnicodeError) as e:
             logger.error(f"Could not write to commandline.txt: {e}")
@@ -419,16 +402,20 @@ def _apply_nobattleye_direct(
     if not os.path.isfile(path):
         return (True, None)
     try:
-        with open(path, encoding=enc, errors="surrogateescape", newline="") as f:
-            content = f.read()
+        content = _read_commandline_text(path, enc, newline="")
     except OSError as e:
         logger.error(f"Could not read commandline.txt: {e}")
         return (False, None)
 
     cleaned_content = _remove_nobattleye_token(content)
+    payload = (
+        _format_commandline_for_write(cleaned_content, write_enc)
+        if cleaned_content
+        else ""
+    )
     try:
-        if cleaned_content:
-            _write_temp_and_replace(path, cleaned_content, write_enc)
+        if payload:
+            _write_temp_and_replace(path, payload, write_enc)
             logger.info(f"Removed -nobattleye from {path}")
         else:
             os.remove(path)
@@ -439,7 +426,7 @@ def _apply_nobattleye_direct(
             False,
             _ElevationTask(
                 path=path,
-                content=cleaned_content or None,
+                content=payload or None,
                 encoding=write_enc,
             ),
         )
@@ -465,8 +452,14 @@ def set_nobattleye_enabled(
         return False
     path = os.path.join(gta_dir, _COMMANDLINE_FILENAME)
 
-    do_elevated_write = _resolve_elevated_write(elevated_write_func)
-    do_elevated_delete = _resolve_elevated_delete(elevated_delete_func)
+    do_elevated_write = (
+        elevated_write_func if elevated_write_func is not None else _elevated_write_file
+    )
+    do_elevated_delete = (
+        elevated_delete_func
+        if elevated_delete_func is not None
+        else _elevated_delete_file
+    )
 
     with _commandline_lock:
         direct_ok, elevation_task = _apply_nobattleye_direct(

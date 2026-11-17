@@ -295,15 +295,26 @@ class WorkerManager(QObject):
         with self._signals_lock:
             self._retired_signals.clear()
 
+    def _clear_tracking_state(self) -> None:
+        with self._keys_lock:
+            self._active_keys.clear()
+            self._key_owners.clear()
+        with self._signals_lock:
+            self._active_signals.clear()
+            self._retired_signals.clear()
+
     def cleanup(self, timeout_ms: int = 5000) -> bool:
         """Waits for running tasks to finish when the application exits."""
         self._shutdown_event.set()
         if self._is_shutting_down:
             if self._pool.activeThreadCount() == 0:
+                self._clear_tracking_state()
                 return True
             wait_time = max(timeout_ms, self._shutdown_budget_ms)
             done = self._pool.waitForDone(wait_time)
-            if not done:
+            if done:
+                self._clear_tracking_state()
+            else:
                 logger.warning(
                     f"Background tasks did not finish within {wait_time}ms during final shutdown. "
                     f"Abandoned {self._pool.activeThreadCount()} task(s)."
@@ -315,17 +326,12 @@ class WorkerManager(QObject):
         logger.info("--- YMU shutting down, waiting for background tasks... ---")
         self._pool.clear()
         done = self._pool.waitForDone(timeout_ms)
-        with self._keys_lock:
-            self._active_keys.clear()
-            self._key_owners.clear()
-        with self._signals_lock:
-            self._active_signals.clear()
-            self._retired_signals.clear()
-        if not done:
+        if done:
+            self._clear_tracking_state()
+            logger.info("--- YMU shut down successfully---")
+        else:
             remaining = self._pool.activeThreadCount()
             logger.warning(
                 f"Background tasks did not finish within {timeout_ms}ms during shutdown. Abandoned {remaining} task(s)."
             )
-        else:
-            logger.info("--- YMU shut down successfully---")
         return done

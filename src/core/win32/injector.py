@@ -3,7 +3,6 @@
 import ctypes
 import logging
 import os
-import sys
 import threading
 import time
 from collections.abc import Callable
@@ -111,7 +110,10 @@ def _native_inject(pid: int, dll_path: str) -> None:
     )
 
     if status == _ymu_inject.STATUS_OK:
-        logger.info(f"Remote DLL load returned HMODULE=0x{result_val:X} for PID {pid}.")
+        logger.info(
+            f"Remote DLL load returned thread exit code=0x{result_val:08X} "
+            f"(low 32 bits of HMODULE) for PID {pid}."
+        )
         return
 
     if status == _ymu_inject.STATUS_WIN32_ERROR:
@@ -148,74 +150,6 @@ def _native_inject(pid: int, dll_path: str) -> None:
     )
 
 
-def _resolve_pid_exists(
-    func: Callable[[int], bool] | None = None,
-) -> Callable[[int], bool]:
-    if func is not None:
-        return func
-    pm = sys.modules.get("core.process_manager")
-    if pm is not None:
-        pm_func = getattr(pm, "pid_exists", None)
-        if pm_func is not None and (
-            hasattr(pm_func, "assert_called")
-            or hasattr(pm_func, "return_value")
-            or type(pm_func).__name__ in ("Mock", "MagicMock")
-        ):
-            return pm_func
-    return pid_exists
-
-
-def _resolve_native_inject(
-    func: Callable[[int, str], None] | None = None,
-) -> Callable[[int, str], None]:
-    if func is not None:
-        return func
-    pm = sys.modules.get("core.process_manager")
-    if pm is not None:
-        pm_func = getattr(pm, "_native_inject", None)
-        if pm_func is not None and (
-            hasattr(pm_func, "assert_called")
-            or hasattr(pm_func, "return_value")
-            or type(pm_func).__name__ in ("Mock", "MagicMock")
-        ):
-            return pm_func
-    return _native_inject
-
-
-def _resolve_dll_machine(
-    func: Callable[[str], int | None] | None = None,
-) -> Callable[[str], int | None]:
-    if func is not None:
-        return func
-    pm = sys.modules.get("core.process_manager")
-    if pm is not None:
-        pm_func = getattr(pm, "get_dll_machine", None)
-        if pm_func is not None and (
-            hasattr(pm_func, "assert_called")
-            or hasattr(pm_func, "return_value")
-            or type(pm_func).__name__ in ("Mock", "MagicMock")
-        ):
-            return pm_func
-    return get_dll_machine
-
-
-def _resolve_verify_func(
-    func: Callable[..., bool | None] | None = None,
-) -> Callable[..., bool | None]:
-    if func is not None:
-        return func
-    pm = sys.modules.get("core.process_manager")
-    if pm is not None:
-        pm_func = getattr(pm, "is_dll_loaded_in_process", None)
-        if pm_func is not None and (
-            hasattr(pm_func, "assert_called")
-            or hasattr(pm_func, "return_value")
-            or type(pm_func).__name__ in ("Mock", "MagicMock")
-        ):
-            return pm_func
-    return is_dll_loaded_in_process
-
-
 def is_dll_loaded_in_process(
     pid: int,
     dll_name_or_path: str,
@@ -232,7 +166,7 @@ def is_dll_loaded_in_process(
         False: module is confirmed absent (timeout) or process died.
         None: verification impossible (e.g. ERROR_ACCESS_DENIED, restricted query rights).
     """
-    _check_pid = _resolve_pid_exists(pid_exists_func)
+    _check_pid = pid_exists_func if pid_exists_func is not None else pid_exists
     if not _check_pid(pid):
         logger.warning(f"Process PID {pid} is not running. Cannot verify module.")
         return False
@@ -369,10 +303,32 @@ def inject_dll(
         PermissionError for access-denied) carrying a stable `reason` the UI
         turns into actionable guidance.
     """
-    _check_pid = _resolve_pid_exists(pid_exists_func)
-    _get_machine = _resolve_dll_machine(get_dll_machine_func)
-    _do_inject = _resolve_native_inject(native_inject_func)
-    _do_verify = _resolve_verify_func(verify_func)
+    _check_pid = pid_exists_func if pid_exists_func is not None else pid_exists
+    _get_machine = (
+        get_dll_machine_func if get_dll_machine_func is not None else get_dll_machine
+    )
+    _do_inject = (
+        native_inject_func if native_inject_func is not None else _native_inject
+    )
+    _do_verify = verify_func if verify_func is not None else is_dll_loaded_in_process
+
+    def _run_verify(timeout_val: float) -> bool | None:
+        if _do_verify is is_dll_loaded_in_process:
+            return is_dll_loaded_in_process(
+                pid,
+                dll_path,
+                timeout=timeout_val,
+                cancel_event=cancel_event,
+                pid_exists_func=pid_exists_func,
+            )
+        if cancel_event is not None:
+            try:
+                return _do_verify(
+                    pid, dll_path, timeout=timeout_val, cancel_event=cancel_event
+                )
+            except TypeError:
+                return _do_verify(pid, dll_path, timeout=timeout_val)
+        return _do_verify(pid, dll_path, timeout=timeout_val)
 
     if not os.path.isabs(dll_path):
         dll_path = os.path.abspath(dll_path)
@@ -395,20 +351,25 @@ def inject_dll(
 
     try:
         logger.info(f"Attempting to inject '{dll_path}' into PID {pid}...")
-        _do_inject(pid, dll_path)
+        try:
+            _do_inject(pid, dll_path)
+        except InjectionError as exc:
+            # GetExitCodeThread truncates 64-bit HMODULEs to 32 bits; if ASLR
+            # maps the DLL with zero low-32 bits, confirm via module snapshot
+            # before treating STATUS_REMOTE_NULL as a failed library load.
+            if exc.reason == "module_not_found" and _run_verify(0.0) is True:
+                logger.info(
+                    f"Remote thread exit code was 0, but '{os.path.basename(dll_path)}' "
+                    f"is verified loaded in PID {pid} (64-bit HMODULE low-32-bit zero)."
+                )
+                return True
+            raise
+
         logger.info(
             f"Remote-thread injection completed for PID {pid}. Verifying module in memory..."
         )
 
-        try:
-            if cancel_event is not None:
-                verification = _do_verify(
-                    pid, dll_path, timeout=2.5, cancel_event=cancel_event
-                )
-            else:
-                verification = _do_verify(pid, dll_path, timeout=2.5)
-        except TypeError:
-            verification = _do_verify(pid, dll_path, timeout=2.5)
+        verification = _run_verify(2.5)
         if verification is False:
             if not _check_pid(pid):
                 logger.error(

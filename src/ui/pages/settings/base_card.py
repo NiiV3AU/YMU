@@ -40,15 +40,6 @@ class SettingsCard(QFrame):
         self.get_mode = get_mode
         self.app_bus = app_bus
 
-    def window(self) -> QWidget:
-        curr = self.parentWidget()
-        while curr is not None:
-            if "window" in curr.__dict__:
-                win_fn = curr.__dict__["window"]
-                return win_fn() if callable(win_fn) else win_fn
-            curr = curr.parentWidget()
-        return super().window()
-
     def focusable_widgets(self) -> list[QWidget]:
         """Returns the list of interactive widgets in reading order for tab chaining."""
         return []

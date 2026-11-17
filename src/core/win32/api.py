@@ -202,21 +202,7 @@ user32.MessageBoxW.restype = ctypes.c_int
 
 
 def get_last_win32_error() -> int:
-    """Return the last Win32 error code saved by ctypes, falling back to kernel32.
-
-    If kernel32.GetLastError was mocked in a test, always honour the mock.
-    """
-    get_last_err = getattr(kernel32, "GetLastError", None)
-    if get_last_err is not None and (
-        hasattr(get_last_err, "assert_called")
-        or hasattr(get_last_err, "return_value")
-        or type(get_last_err).__name__ in ("Mock", "MagicMock")
-    ):
-        try:
-            return int(get_last_err())
-        except Exception:
-            pass
-
+    """Return the last Win32 error code saved by ctypes, falling back to kernel32."""
     err = ctypes.get_last_error()
     if err != 0:
         return err
