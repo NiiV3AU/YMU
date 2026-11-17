@@ -76,7 +76,6 @@ FALLBACK_DATA = {
             "Settings": "Settings",
             "Tooltip": {
                 "Risks": "Show important warnings and information",
-                "ProjectPage": "Open the YMU project page in your browser",
             },
             "Mode": {
                 "Legacy": "Legacy",
@@ -88,7 +87,6 @@ FALLBACK_DATA = {
         "Common": {
             "Error": "Error",
             "Info": "Information",
-            "UnexpectedError": "An unexpected error occurred",
             "Restart": "Restart Now",
             "Yes": "Yes",
             "No": "No",
@@ -154,7 +152,6 @@ FALLBACK_DATA = {
             },
             "Tooltip": {
                 "Help": "Show help for DLL and FSL installation",
-                "Channel": "Select the YimMenu version to download",
                 "ActiveChannel": "Active edition — change it with the Legacy/Enhanced switch in the sidebar",
             },
             "Dialog": {
@@ -199,8 +196,6 @@ FALLBACK_DATA = {
                 "NoDll": "Download the {0} DLL on the Download tab first.",
             },
             "Error": {
-                "NoDllSelected": "Error: No DLL selected or found for injection.",
-                "ProcessLost": "GTA V process disappeared before injection.",
                 "InjectionFailed": "Injection failed. See logs for details.",
                 "NoRockstarPath": "Could not find Rockstar Games installation path.",
                 "CustomPathInvalid": "The custom GTA V path is not set or no longer exists.\nSet it again on the Settings tab.",
@@ -239,7 +234,6 @@ FALLBACK_DATA = {
                 "Injection": "Injection",
                 "Lua": "Lua Settings",
                 "Maintenance": "Maintenance",
-                "Other": "Other",
                 "Paths": "Custom Paths",
             },
             "Inject": {
@@ -261,10 +255,6 @@ FALLBACK_DATA = {
                 "AutoReload": "Auto-reload changed scripts",
                 "ListDisabled": "Disabled",
                 "ListEnabled": "Enabled",
-                "Btn": {
-                    "DisableAll": "Disable All",
-                    "EnableAll": "Enable All",
-                },
                 "Tooltip": {
                     "AutoReload": "Automatically re-apply changes when Lua script files are saved",
                     "Enable": "Enable selected script(s)",
@@ -379,7 +369,6 @@ FALLBACK_DATA = {
             "TabCredits": "Credits",
             "BtnWebsite": "Website",
             "BtnGitHub": "GitHub",
-            "BtnClose": "Close",
             "BtnOpenOnline": "Open Online",
             "BtnLabel": "About YMU",
             "Tooltip": "View project information, dependencies, and open-source licenses",
@@ -402,16 +391,10 @@ FALLBACK_DATA = {
             "CreditsTestDesc": "Special thanks to all community members and beta testers who tested pre-release builds, verified bug fixes, and suggested improvements across game updates.",
         },
         "Context": {
-            "Undo": "Undo",
-            "Redo": "Redo",
             "Cut": "Cut",
             "Copy": "Copy",
             "Paste": "Paste",
-            "Delete": "Delete",
-            "SelectAll": "Select All",
-            "Browse": "Browse...",
             "OpenExplorer": "Show in Explorer",
-            "Clear": "Clear",
         },
     }
 }
@@ -563,6 +546,7 @@ class LocalizationManager(QObject):
             started = self.worker_manager.run_exclusive(
                 "lang_sync",
                 self._update_from_remote_worker,
+                pass_cancel_event=True,
                 on_finished=self._on_remote_update_finished,
                 on_error=self._on_remote_update_error,
             )
@@ -661,8 +645,10 @@ class LocalizationManager(QObject):
         except (OSError, json.JSONDecodeError, UnicodeDecodeError):
             return None
 
-    def _update_from_remote_worker(self) -> tuple[bool, str, bool]:
-        """Worker task executed via WorkerManager or thread."""
+    def _update_from_remote_worker(
+        self, cancel_event: threading.Event | None = None
+    ) -> tuple[bool, str, bool]:
+        """Worker task executed via WorkerManager."""
         tmp_path = LOCAL_FILE_TMP_PATH
         try:
             urls = [PRIMARY_LANG_URL, FALLBACK_LANG_URL]
@@ -671,18 +657,31 @@ class LocalizationManager(QObject):
             headers = {"User-Agent": USER_AGENT}
 
             for url in urls:
+                if cancel_event is not None and cancel_event.is_set():
+                    return (False, "Operation cancelled", False)
                 try:
                     logger.info(f"Checking for translation updates from: {url}")
                     req_headers = dict(headers)
                     if url == FALLBACK_LANG_URL:
                         req_headers["Accept"] = "application/vnd.github.raw+json"
-                    with http_get(url, headers=req_headers, timeout=10) as resp:
+                    with http_get(
+                        url,
+                        headers=req_headers,
+                        timeout=10,
+                        cancel_event=cancel_event,
+                    ) as resp:
                         if resp.status_code == 200:
                             response = resp
                             break
                         logger.warning(
                             f"Translation fetch from {url} returned HTTP {resp.status_code}"
                         )
+                except RuntimeError as e:
+                    if cancel_event is not None and cancel_event.is_set():
+                        logger.info("Translation update cancelled cooperatively.")
+                        return (False, "Operation cancelled", False)
+                    logger.warning(f"Failed to fetch translations from {url}: {e}")
+                    last_error = e
                 except (requests.RequestException, OSError) as e:
                     logger.warning(f"Failed to fetch translations from {url}: {e}")
                     last_error = e
@@ -708,21 +707,28 @@ class LocalizationManager(QObject):
                         "Translations are already up-to-date.",
                     )
                     return (True, msg, False)
-                else:
-                    logger.info("New translations detected. Updating local file...")
-                    os.makedirs(os.path.dirname(LOCAL_FILE_PATH), exist_ok=True)
-                    with open(tmp_path, "w", encoding="utf-8", newline="\n") as f:
-                        json.dump(remote_data, f, indent=4, ensure_ascii=False)
-                        f.flush()
-                        os.fsync(f.fileno())
-                    os.replace(tmp_path, LOCAL_FILE_PATH)
-                    with self._lock:
-                        self.data = self._deep_merge(self.data, remote_data)
+                logger.info("New translations detected. Updating local file...")
+                os.makedirs(os.path.dirname(LOCAL_FILE_PATH), exist_ok=True)
+                with open(tmp_path, "w", encoding="utf-8", newline="\n") as f:
+                    json.dump(remote_data, f, indent=4, ensure_ascii=False)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp_path, LOCAL_FILE_PATH)
+                with self._lock:
+                    merged = self._deep_merge(self.data, remote_data)
+                    already_loaded = merged == self.data
+                    self.data = merged
+                if already_loaded:
                     msg = self.tr(
-                        "Settings.Notify.LangUpdated",
-                        "Translations updated successfully!",
+                        "Settings.Notify.LangUpToDate",
+                        "Translations are already up-to-date.",
                     )
-                    return (True, msg, True)
+                    return (True, msg, False)
+                msg = self.tr(
+                    "Settings.Notify.LangUpdated",
+                    "Translations updated successfully!",
+                )
+                return (True, msg, True)
             else:
                 logger.warning(
                     "Remote translation payload failed schema validation or is not a dictionary."

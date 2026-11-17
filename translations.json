@@ -10,8 +10,7 @@
       "Inject": "Inject",
       "Settings": "Settings",
       "Tooltip": {
-        "Risks": "Show important warnings and information",
-        "ProjectPage": "Open the YMU project page in your browser"
+        "Risks": "Show important warnings and information"
       },
       "Mode": {
         "Legacy": "Legacy",
@@ -23,7 +22,6 @@
     "Common": {
       "Error": "Error",
       "Info": "Information",
-      "UnexpectedError": "An unexpected error occurred",
       "Restart": "Restart Now",
       "Yes": "Yes",
       "No": "No",
@@ -89,7 +87,6 @@
       },
       "Tooltip": {
         "Help": "Show help for DLL and FSL installation",
-        "Channel": "Select the YimMenu version to download",
         "ActiveChannel": "Active edition — change it with the Legacy/Enhanced switch in the sidebar"
       },
       "Dialog": {
@@ -134,8 +131,6 @@
         "NoDll": "Download the {0} DLL on the Download tab first."
       },
       "Error": {
-        "NoDllSelected": "Error: No DLL selected or found for injection.",
-        "ProcessLost": "GTA V process disappeared before injection.",
         "InjectionFailed": "Injection failed. See logs for details.",
         "NoRockstarPath": "Could not find Rockstar Games installation path.",
         "CustomPathInvalid": "The custom GTA V path is not set or no longer exists.\nSet it again on the Settings tab.",
@@ -174,7 +169,6 @@
         "Injection": "Injection",
         "Lua": "Lua Settings",
         "Maintenance": "Maintenance",
-        "Other": "Other",
         "Paths": "Custom Paths"
       },
       "Inject": {
@@ -196,10 +190,6 @@
         "AutoReload": "Auto-reload changed scripts",
         "ListDisabled": "Disabled",
         "ListEnabled": "Enabled",
-        "Btn": {
-          "DisableAll": "Disable All",
-          "EnableAll": "Enable All"
-        },
         "Tooltip": {
           "AutoReload": "Automatically re-apply changes when Lua script files are saved",
           "Enable": "Enable selected script(s)",
@@ -314,7 +304,6 @@
       "TabCredits": "Credits",
       "BtnWebsite": "Website",
       "BtnGitHub": "GitHub",
-      "BtnClose": "Close",
       "BtnOpenOnline": "Open Online",
       "BtnLabel": "About YMU",
       "Tooltip": "View project information, dependencies, and open-source licenses",
@@ -337,16 +326,10 @@
       "CreditsTestDesc": "Special thanks to all community members and beta testers who tested pre-release builds, verified bug fixes, and suggested improvements across game updates."
     },
     "Context": {
-      "Undo": "Undo",
-      "Redo": "Redo",
       "Cut": "Cut",
       "Copy": "Copy",
       "Paste": "Paste",
-      "Delete": "Delete",
-      "SelectAll": "Select All",
-      "Browse": "Browse...",
-      "OpenExplorer": "Show in Explorer",
-      "Clear": "Clear"
+      "OpenExplorer": "Show in Explorer"
     }
   },
   "de_DE": {
@@ -360,8 +343,7 @@
       "Inject": "Injecten",
       "Settings": "Einstellungen",
       "Tooltip": {
-        "Risks": "Wichtige Warnungen und Informationen anzeigen",
-        "ProjectPage": "YMU-Projektseite im Browser öffnen"
+        "Risks": "Wichtige Warnungen und Informationen anzeigen"
       },
       "Mode": {
         "AutoDetected": "{0} erkannt — automatisch ausgewählt.\nNutze den Schalter in der Seitenleiste, um zu wechseln.",
@@ -373,7 +355,6 @@
     "Common": {
       "Error": "Fehler",
       "Info": "Info",
-      "UnexpectedError": "Ein unerwarteter Fehler ist aufgetreten",
       "Restart": "Jetzt neustarten",
       "Yes": "Ja",
       "No": "Nein",
@@ -439,7 +420,6 @@
       },
       "Tooltip": {
         "Help": "Hilfe zur DLL- und FSL-Installation anzeigen",
-        "Channel": "Wähle die YimMenu-Version zum Downloaden",
         "ActiveChannel": "Aktive Edition — wechsle sie mit dem Legacy/Enhanced-Schalter in der Seitenleiste"
       },
       "Dialog": {
@@ -484,8 +464,6 @@
         "NoDll": "Lade zuerst die {0}-DLL auf der Download-Seite herunter."
       },
       "Error": {
-        "NoDllSelected": "Fehler: Keine DLL zum Injecten ausgewählt oder gefunden.",
-        "ProcessLost": "GTA V-Prozess vor der Injection beendet.",
         "InjectionFailed": "Injection fehlgeschlagen. Siehe Logs.",
         "NoRockstarPath": "Konnte Rockstar Games-Installationspfad nicht finden.",
         "NoExeFound": "Executable nicht gefunden in '{0}'",
@@ -524,7 +502,6 @@
         "Injection": "Injection",
         "Lua": "Lua-Einstellungen",
         "Maintenance": "Wartung",
-        "Other": "Sonstiges",
         "Paths": "Eigene Pfade"
       },
       "Inject": {
@@ -546,10 +523,6 @@
         "AutoReload": "Geänderte Skripte automatisch neu laden",
         "ListDisabled": "Deaktiviert",
         "ListEnabled": "Aktiviert",
-        "Btn": {
-          "DisableAll": "Alle deaktivieren",
-          "EnableAll": "Alle aktivieren"
-        },
         "Tooltip": {
           "AutoReload": "Änderungen automatisch übernehmen, wenn Lua-Skriptdateien gespeichert werden",
           "Enable": "Ausgewählte Skripte aktivieren",
@@ -664,7 +637,6 @@
       "TabCredits": "Credits",
       "BtnWebsite": "Website",
       "BtnGitHub": "GitHub",
-      "BtnClose": "Schließen",
       "BtnOpenOnline": "Online ansehen",
       "BtnLabel": "Über YMU",
       "Tooltip": "Projektinformationen, Abhängigkeiten und Open-Source-Lizenzen anzeigen",
@@ -687,16 +659,10 @@
       "CreditsTestDesc": "Special thanks to all community members and beta testers who tested pre-release builds, verified bug fixes, and suggested improvements across game updates."
     },
     "Context": {
-      "Undo": "Rückgängig",
-      "Redo": "Wiederholen",
       "Cut": "Ausschneiden",
       "Copy": "Kopieren",
       "Paste": "Einfügen",
-      "Delete": "Löschen",
-      "SelectAll": "Alles auswählen",
-      "Browse": "Durchsuchen...",
-      "OpenExplorer": "Im Explorer anzeigen",
-      "Clear": "Leeren"
+      "OpenExplorer": "Im Explorer anzeigen"
     }
   },
   "nl_NL": {
@@ -710,8 +676,7 @@
       "Inject": "Injecteren",
       "Settings": "Instellingen",
       "Tooltip": {
-        "Risks": "Belangrijke waarschuwingen en informatie tonen",
-        "ProjectPage": "Open de YMU-projectpagina in je browser"
+        "Risks": "Belangrijke waarschuwingen en informatie tonen"
       },
       "Mode": {
         "AutoDetected": "{0} gedetecteerd — automatisch geselecteerd.\nGebruik de schakelaar in de zijbalk om te wisselen.",
@@ -723,7 +688,6 @@
     "Common": {
       "Error": "Fout",
       "Info": "Info",
-      "UnexpectedError": "Er is een onverwachte fout opgetreden",
       "Restart": "Nu herstarten",
       "Yes": "Ja",
       "No": "Nee",
@@ -789,7 +753,6 @@
       },
       "Tooltip": {
         "Help": "Toon hulp voor DLL en FSL installatie",
-        "Channel": "Selecteer de YimMenu versie om te downloaden",
         "ActiveChannel": "Actieve editie — wissel met de Legacy/Enhanced-schakelaar in de zijbalk"
       },
       "Dialog": {
@@ -834,8 +797,6 @@
         "NoDll": "Download eerst de {0}-DLL op de Download-pagina."
       },
       "Error": {
-        "NoDllSelected": "Fout: Geen DLL geselecteerd of gevonden voor injectie.",
-        "ProcessLost": "GTA V proces verdween voor injectie.",
         "InjectionFailed": "Injectie mislukt. Zie logs voor details.",
         "NoRockstarPath": "Kon Rockstar Games installatiepad niet vinden.",
         "NoExeFound": "Executable niet gevonden in '{0}'",
@@ -873,7 +834,6 @@
         "Appearance": "Uiterlijk",
         "Injection": "Injectie",
         "Lua": "Lua-instellingen",
-        "Other": "Overig",
         "Paths": "Aangepaste paden",
         "Maintenance": "Onderhoud"
       },
@@ -904,11 +864,7 @@
           "DisableAll": "Schakel alle scripts tegelijk uit (Safe Mode)",
           "EnableAll": "Schakel alle uitgeschakelde scripts weer in"
         },
-        "NoScriptsDir": "Nog geen {0}-map gevonden.\nInjecteer het één keer om hem aan te maken.",
-        "Btn": {
-          "DisableAll": "Alles uitschakelen",
-          "EnableAll": "Alles inschakelen"
-        }
+        "NoScriptsDir": "Nog geen {0}-map gevonden.\nInjecteer het één keer om hem aan te maken."
       },
       "Other": {
         "DebugConsole": "Externe debug-console inschakelen",
@@ -1014,7 +970,6 @@
       "TabCredits": "Credits",
       "BtnWebsite": "Website",
       "BtnGitHub": "GitHub",
-      "BtnClose": "Sluiten",
       "BtnOpenOnline": "Open Online",
       "BtnLabel": "Over YMU",
       "Tooltip": "Bekijk projectinformatie, afhankelijkheden en open-sourcelicenties",
@@ -1037,16 +992,10 @@
       "CreditsTestDesc": "Special thanks to all community members and beta testers who tested pre-release builds, verified bug fixes, and suggested improvements across game updates."
     },
     "Context": {
-      "Undo": "Ongedaan maken",
-      "Redo": "Opnieuw",
       "Cut": "Knippen",
       "Copy": "Kopiëren",
       "Paste": "Plakken",
-      "Delete": "Verwijderen",
-      "SelectAll": "Alles selecteren",
-      "Browse": "Bladeren...",
-      "OpenExplorer": "In Verkenner tonen",
-      "Clear": "Wissen"
+      "OpenExplorer": "In Verkenner tonen"
     }
   },
   "fr_FR": {
@@ -1060,8 +1009,7 @@
       "Inject": "Injecter",
       "Settings": "Paramètres",
       "Tooltip": {
-        "Risks": "Afficher les avertissements et informations importants",
-        "ProjectPage": "Ouvrir la page du projet YMU dans le navigateur"
+        "Risks": "Afficher les avertissements et informations importants"
       },
       "Mode": {
         "AutoDetected": "{0} détecté — sélectionné automatiquement.\nUtilise le sélecteur dans la barre latérale pour changer.",
@@ -1073,7 +1021,6 @@
     "Common": {
       "Error": "Erreur",
       "Info": "Info",
-      "UnexpectedError": "Une erreur inattendue est survenue",
       "Restart": "Redémarrer maintenant",
       "Yes": "Oui",
       "No": "Non",
@@ -1139,7 +1086,6 @@
       },
       "Tooltip": {
         "Help": "Afficher l'aide pour l'installation DLL et FSL",
-        "Channel": "Sélectionne la version YimMenu à télécharger",
         "ActiveChannel": "Édition active — change-la avec le sélecteur Legacy/Enhanced dans la barre latérale"
       },
       "Dialog": {
@@ -1184,8 +1130,6 @@
         "NoDll": "Télécharge d'abord la DLL {0} sur la page Télécharger."
       },
       "Error": {
-        "NoDllSelected": "Erreur : Aucune DLL sélectionnée ou trouvée pour l'injection.",
-        "ProcessLost": "Le processus GTA V a disparu avant l'injection.",
         "InjectionFailed": "Échec de l'injection. Vérifie les logs pour plus de détails.",
         "NoRockstarPath": "Impossible de trouver le chemin d'installation Rockstar Games.",
         "NoExeFound": "Exécutable non trouvé à '{0}'",
@@ -1223,7 +1167,6 @@
         "Appearance": "Apparence",
         "Injection": "Injection",
         "Lua": "Paramètres Lua",
-        "Other": "Autre",
         "Paths": "Chemins personnalisés",
         "Maintenance": "Maintenance"
       },
@@ -1254,11 +1197,7 @@
           "DisableAll": "Désactiver tous les scripts en même temps (Safe Mode)",
           "EnableAll": "Réactiver tous les scripts désactivés"
         },
-        "NoScriptsDir": "Aucun dossier {0} trouvé pour l'instant.\nInjecte-le une fois pour le créer.",
-        "Btn": {
-          "DisableAll": "Tout désactiver",
-          "EnableAll": "Tout activer"
-        }
+        "NoScriptsDir": "Aucun dossier {0} trouvé pour l'instant.\nInjecte-le une fois pour le créer."
       },
       "Other": {
         "DebugConsole": "Activer la Console de Debug Externe",
@@ -1364,7 +1303,6 @@
       "TabCredits": "Crédits",
       "BtnWebsite": "Site Web",
       "BtnGitHub": "GitHub",
-      "BtnClose": "Fermer",
       "BtnOpenOnline": "Open Online",
       "BtnLabel": "À propos de YMU",
       "Tooltip": "Afficher les informations sur le projet, les dépendances et les licences open source",
@@ -1387,16 +1325,10 @@
       "CreditsTestDesc": "Special thanks to all community members and beta testers who tested pre-release builds, verified bug fixes, and suggested improvements across game updates."
     },
     "Context": {
-      "Undo": "Annuler",
-      "Redo": "Rétablir",
       "Cut": "Couper",
       "Copy": "Copier",
       "Paste": "Coller",
-      "Delete": "Supprimer",
-      "SelectAll": "Tout sélectionner",
-      "Browse": "Parcourir...",
-      "OpenExplorer": "Afficher dans l'Explorateur",
-      "Clear": "Effacer"
+      "OpenExplorer": "Afficher dans l'Explorateur"
     }
   },
   "es_ES": {
@@ -1410,8 +1342,7 @@
       "Inject": "Inyectar",
       "Settings": "Ajustes",
       "Tooltip": {
-        "Risks": "Mostrar advertencias e información importante",
-        "ProjectPage": "Abrir la página del proyecto YMU en el navegador"
+        "Risks": "Mostrar advertencias e información importante"
       },
       "Mode": {
         "AutoDetected": "{0} detectado — seleccionado automáticamente.\nUsa el interruptor de la barra lateral para cambiar.",
@@ -1423,7 +1354,6 @@
     "Common": {
       "Error": "Error",
       "Info": "Info",
-      "UnexpectedError": "Ocurrió un error inesperado",
       "Restart": "Reiniciar ahora",
       "Yes": "Sí",
       "No": "No",
@@ -1489,7 +1419,6 @@
       },
       "Tooltip": {
         "Help": "Mostrar ayuda para la instalación de DLL y FSL",
-        "Channel": "Selecciona la versión de YimMenu a descargar",
         "ActiveChannel": "Edición activa — cámbiala con el interruptor Legacy/Enhanced en la barra lateral"
       },
       "Dialog": {
@@ -1534,8 +1463,6 @@
         "NoDll": "Descarga primero la DLL {0} en la pestaña Descargar."
       },
       "Error": {
-        "NoDllSelected": "Error: No se ha seleccionado ni encontrado ninguna DLL para la inyección.",
-        "ProcessLost": "El proceso de GTA V desapareció antes de la inyección.",
         "InjectionFailed": "Fallo en la inyección. Revisa los logs para más detalles.",
         "NoRockstarPath": "No se pudo encontrar la ruta de instalación de Rockstar Games.",
         "NoExeFound": "Ejecutable no encontrado en '{0}'",
@@ -1573,7 +1500,6 @@
         "Appearance": "Apariencia",
         "Injection": "Inyección",
         "Lua": "Ajustes Lua",
-        "Other": "Otros",
         "Paths": "Rutas personalizadas",
         "Maintenance": "Mantenimiento"
       },
@@ -1604,11 +1530,7 @@
           "DisableAll": "Desactivar todos los scripts a la vez (Safe Mode)",
           "EnableAll": "Volver a activar todos los scripts desactivados"
         },
-        "NoScriptsDir": "Aún no se encontró la carpeta {0}.\nInyéctalo una vez para crearla.",
-        "Btn": {
-          "DisableAll": "Desactivar todo",
-          "EnableAll": "Activar todo"
-        }
+        "NoScriptsDir": "Aún no se encontró la carpeta {0}.\nInyéctalo una vez para crearla."
       },
       "Other": {
         "DebugConsole": "Activar Consola de Depuración Externa",
@@ -1714,7 +1636,6 @@
       "TabCredits": "Créditos",
       "BtnWebsite": "Sitio web",
       "BtnGitHub": "GitHub",
-      "BtnClose": "Cerrar",
       "BtnOpenOnline": "Open Online",
       "BtnLabel": "Acerca de YMU",
       "Tooltip": "Ver información del proyecto, dependencias y licencias de código abierto",
@@ -1737,16 +1658,10 @@
       "CreditsTestDesc": "Special thanks to all community members and beta testers who tested pre-release builds, verified bug fixes, and suggested improvements across game updates."
     },
     "Context": {
-      "Undo": "Deshacer",
-      "Redo": "Rehacer",
       "Cut": "Cortar",
       "Copy": "Copiar",
       "Paste": "Pegar",
-      "Delete": "Eliminar",
-      "SelectAll": "Seleccionar todo",
-      "Browse": "Examinar...",
-      "OpenExplorer": "Mostrar en el Explorador",
-      "Clear": "Borrar"
+      "OpenExplorer": "Mostrar en el Explorador"
     }
   },
   "pt_BR": {
@@ -1760,8 +1675,7 @@
       "Inject": "Injetar",
       "Settings": "Configurações",
       "Tooltip": {
-        "Risks": "Exibir avisos e informações importantes",
-        "ProjectPage": "Abrir a página do projeto YMU no navegador"
+        "Risks": "Exibir avisos e informações importantes"
       },
       "Mode": {
         "AutoDetected": "{0} detectado — selecionado automaticamente.\nUse o botão na barra lateral para trocar.",
@@ -1773,7 +1687,6 @@
     "Common": {
       "Error": "Erro",
       "Info": "Informação",
-      "UnexpectedError": "Ocorreu um erro inesperado",
       "Restart": "Reiniciar agora",
       "Yes": "Sim",
       "No": "Não",
@@ -1839,7 +1752,6 @@
       },
       "Tooltip": {
         "Help": "Mostrar ajuda para instalação da DLL e FSL",
-        "Channel": "Selecione a versão do YimMenu para baixar",
         "ActiveChannel": "Edição ativa — troque com o botão Legacy/Enhanced na barra lateral"
       },
       "Dialog": {
@@ -1884,8 +1796,6 @@
         "NoDll": "Baixe primeiro a DLL {0} na aba Download."
       },
       "Error": {
-        "NoDllSelected": "Erro: Nenhuma DLL selecionada ou encontrada para injeção.",
-        "ProcessLost": "O processo do GTA V desapareceu antes da injeção.",
         "InjectionFailed": "Falha na injeção. Verifique os logs para detalhes.",
         "NoRockstarPath": "Não foi possível encontrar o caminho de instalação da Rockstar Games.",
         "NoExeFound": "Executável não encontrado em '{0}'",
@@ -1923,7 +1833,6 @@
         "Appearance": "Aparência",
         "Injection": "Injeção",
         "Lua": "Configurações Lua",
-        "Other": "Outros",
         "Paths": "Caminhos personalizados",
         "Maintenance": "Manutenção"
       },
@@ -1954,11 +1863,7 @@
           "DisableAll": "Desativar todos os scripts de uma vez (Safe Mode)",
           "EnableAll": "Reativar todos os scripts desativados"
         },
-        "NoScriptsDir": "Nenhuma pasta {0} encontrada ainda.\nInjete uma vez para criá-la.",
-        "Btn": {
-          "DisableAll": "Desativar tudo",
-          "EnableAll": "Ativar tudo"
-        }
+        "NoScriptsDir": "Nenhuma pasta {0} encontrada ainda.\nInjete uma vez para criá-la."
       },
       "Other": {
         "DebugConsole": "Ativar Console de Debug Externo",
@@ -2064,7 +1969,6 @@
       "TabCredits": "Créditos",
       "BtnWebsite": "Site",
       "BtnGitHub": "GitHub",
-      "BtnClose": "Fechar",
       "BtnOpenOnline": "Open Online",
       "BtnLabel": "Sobre o YMU",
       "Tooltip": "Ver informações do projeto, dependências e licenças de código aberto",
@@ -2087,16 +1991,10 @@
       "CreditsTestDesc": "Special thanks to all community members and beta testers who tested pre-release builds, verified bug fixes, and suggested improvements across game updates."
     },
     "Context": {
-      "Undo": "Desfazer",
-      "Redo": "Refazer",
       "Cut": "Recortar",
       "Copy": "Copiar",
       "Paste": "Colar",
-      "Delete": "Excluir",
-      "SelectAll": "Selecionar tudo",
-      "Browse": "Procurar...",
-      "OpenExplorer": "Mostrar no Explorador",
-      "Clear": "Limpar"
+      "OpenExplorer": "Mostrar no Explorador"
     }
   },
   "pl_PL": {
@@ -2110,8 +2008,7 @@
       "Inject": "Inject",
       "Settings": "Ustawienia",
       "Tooltip": {
-        "Risks": "Pokaż ważne ostrzeżenia i informacje",
-        "ProjectPage": "Otwórz stronę projektu YMU w przeglądarce"
+        "Risks": "Pokaż ważne ostrzeżenia i informacje"
       },
       "Mode": {
         "AutoDetected": "Wykryto {0} — wybrano automatycznie.\nUżyj przełącznika na pasku bocznym, aby zmienić.",
@@ -2123,7 +2020,6 @@
     "Common": {
       "Error": "Błąd",
       "Info": "Informacja",
-      "UnexpectedError": "Wystąpił nieoczekiwany błąd",
       "Restart": "Zrestartuj teraz",
       "Yes": "Tak",
       "No": "Nie",
@@ -2189,7 +2085,6 @@
       },
       "Tooltip": {
         "Help": "Pokaż pomoc dotyczącą instalacji DLL i FSL",
-        "Channel": "Wybierz wersję YimMenu do pobrania",
         "ActiveChannel": "Aktywna edycja — zmień ją przełącznikiem Legacy/Enhanced na pasku bocznym"
       },
       "Dialog": {
@@ -2234,8 +2129,6 @@
         "NoDll": "Najpierw pobierz DLL {0} w zakładce Pobierz."
       },
       "Error": {
-        "NoDllSelected": "Błąd: Nie wybrano lub nie znaleziono DLL.",
-        "ProcessLost": "Proces GTA V zniknął przed wstrzyknięciem.",
         "InjectionFailed": "Wstrzykiwanie nieudane. Zobacz logi.",
         "NoRockstarPath": "Nie znaleziono ścieżki instalacji Rockstar Games.",
         "NoExeFound": "Nie znaleziono pliku wykonywalnego w '{0}'",
@@ -2273,7 +2166,6 @@
         "Appearance": "Wygląd",
         "Injection": "Inject",
         "Lua": "Ustawienia Lua",
-        "Other": "Inne",
         "Paths": "Własne ścieżki",
         "Maintenance": "Konserwacja"
       },
@@ -2304,11 +2196,7 @@
           "DisableAll": "Wyłącz wszystkie skrypty naraz (Tryb bezpieczny)",
           "EnableAll": "Włącz ponownie wszystkie wyłączone skrypty"
         },
-        "NoScriptsDir": "Nie znaleziono jeszcze folderu {0}.\nZainjectuj raz, aby go utworzyć.",
-        "Btn": {
-          "DisableAll": "Wyłącz wszystko",
-          "EnableAll": "Włącz wszystko"
-        }
+        "NoScriptsDir": "Nie znaleziono jeszcze folderu {0}.\nZainjectuj raz, aby go utworzyć."
       },
       "Other": {
         "DebugConsole": "Włącz zewnętrzną konsolę debug",
@@ -2414,7 +2302,6 @@
       "TabCredits": "Twórcy",
       "BtnWebsite": "Strona WWW",
       "BtnGitHub": "GitHub",
-      "BtnClose": "Zamknij",
       "BtnOpenOnline": "Open Online",
       "BtnLabel": "O programie YMU",
       "Tooltip": "Wyświetl informacje o projekcie, zależności i licencje open source",
@@ -2437,16 +2324,10 @@
       "CreditsTestDesc": "Special thanks to all community members and beta testers who tested pre-release builds, verified bug fixes, and suggested improvements across game updates."
     },
     "Context": {
-      "Undo": "Cofnij",
-      "Redo": "Ponów",
       "Cut": "Wytnij",
       "Copy": "Kopiuj",
       "Paste": "Wklej",
-      "Delete": "Usuń",
-      "SelectAll": "Zaznacz wszystko",
-      "Browse": "Przeglądaj...",
-      "OpenExplorer": "Pokaż w Eksploratorze",
-      "Clear": "Wyczyść"
+      "OpenExplorer": "Pokaż w Eksploratorze"
     }
   },
   "ru_RU": {
@@ -2460,8 +2341,7 @@
       "Inject": "Инжект",
       "Settings": "Настройки",
       "Tooltip": {
-        "Risks": "Показать важные предупреждения и информацию",
-        "ProjectPage": "Открыть страницу проекта YMU в браузере"
+        "Risks": "Показать важные предупреждения и информацию"
       },
       "Mode": {
         "AutoDetected": "Обнаружено: {0} — выбрано автоматически.\nИспользуй переключатель на боковой панели, чтобы сменить.",
@@ -2473,7 +2353,6 @@
     "Common": {
       "Error": "Ошибка",
       "Info": "Информация",
-      "UnexpectedError": "Произошла неожиданная ошибка",
       "Restart": "Перезапустить",
       "Yes": "Да",
       "No": "Нет",
@@ -2539,7 +2418,6 @@
       },
       "Tooltip": {
         "Help": "Показать помощь по установке DLL и FSL",
-        "Channel": "Выбери версию YimMenu для скачивания",
         "ActiveChannel": "Активная редакция — меняется переключателем Legacy/Enhanced на боковой панели"
       },
       "Dialog": {
@@ -2584,8 +2462,6 @@
         "NoDll": "Сначала скачай DLL {0} на вкладке «Скачать»."
       },
       "Error": {
-        "NoDllSelected": "Ошибка: DLL не выбрана или не найдена.",
-        "ProcessLost": "Процесс GTA V пропал до инжекта.",
         "InjectionFailed": "Инжект не удался. Проверь логи.",
         "NoRockstarPath": "Не найден путь установки Rockstar Games.",
         "NoExeFound": "Исполняемый файл не найден в '{0}'",
@@ -2623,7 +2499,6 @@
         "Appearance": "Внешний вид",
         "Injection": "Инжект",
         "Lua": "Настройки Lua",
-        "Other": "Прочее",
         "Paths": "Пользовательские пути",
         "Maintenance": "Обслуживание"
       },
@@ -2654,11 +2529,7 @@
           "DisableAll": "Отключить все скрипты одновременно (Безопасный режим)",
           "EnableAll": "Снова включить все отключенные скрипты"
         },
-        "NoScriptsDir": "Папка {0} пока не найдена.\nВыполни инжект один раз, чтобы создать её.",
-        "Btn": {
-          "DisableAll": "Отключить все",
-          "EnableAll": "Включить все"
-        }
+        "NoScriptsDir": "Папка {0} пока не найдена.\nВыполни инжект один раз, чтобы создать её."
       },
       "Other": {
         "DebugConsole": "Включить внешнюю debug-консоль",
@@ -2764,7 +2635,6 @@
       "TabCredits": "Авторы",
       "BtnWebsite": "Веб-сайт",
       "BtnGitHub": "GitHub",
-      "BtnClose": "Закрыть",
       "BtnOpenOnline": "Open Online",
       "BtnLabel": "О программе YMU",
       "Tooltip": "Просмотр информации о проекте, зависимостях и лицензиях с открытым исходным кодом",
@@ -2787,16 +2657,10 @@
       "CreditsTestDesc": "Special thanks to all community members and beta testers who tested pre-release builds, verified bug fixes, and suggested improvements across game updates."
     },
     "Context": {
-      "Undo": "Отменить",
-      "Redo": "Повторить",
       "Cut": "Вырезать",
       "Copy": "Копировать",
       "Paste": "Вставить",
-      "Delete": "Удалить",
-      "SelectAll": "Выбрать все",
-      "Browse": "Обзор...",
-      "OpenExplorer": "Показать в Проводнике",
-      "Clear": "Очистить"
+      "OpenExplorer": "Показать в Проводнике"
     }
   },
   "uk_UA": {
@@ -2810,8 +2674,7 @@
       "Inject": "Інжект",
       "Settings": "Налаштування",
       "Tooltip": {
-        "Risks": "Показати важливі попередження та інформацію",
-        "ProjectPage": "Відкрити сторінку проєкту YMU в браузері"
+        "Risks": "Показати важливі попередження та інформацію"
       },
       "Mode": {
         "AutoDetected": "Виявлено: {0} — вибрано автоматично.\nВикористовуй перемикач на бічній панелі, щоб змінити.",
@@ -2823,7 +2686,6 @@
     "Common": {
       "Error": "Помилка",
       "Info": "Інформація",
-      "UnexpectedError": "Сталася неочікувана помилка",
       "Restart": "Перезапустити",
       "Yes": "Так",
       "No": "Ні",
@@ -2889,7 +2751,6 @@
       },
       "Tooltip": {
         "Help": "Показати допомогу зі встановлення DLL та FSL",
-        "Channel": "Обери версію YimMenu для завантаження",
         "ActiveChannel": "Активна редакція — змінюється перемикачем Legacy/Enhanced на бічній панелі"
       },
       "Dialog": {
@@ -2934,8 +2795,6 @@
         "NoDll": "Спершу завантаж DLL {0} на вкладці «Завантажити»."
       },
       "Error": {
-        "NoDllSelected": "Помилка: DLL не обрана або не знайдена.",
-        "ProcessLost": "Процес GTA V зник до інжекту.",
         "InjectionFailed": "Інжект не вдався. Перевір логи.",
         "NoRockstarPath": "Не знайдено шлях встановлення Rockstar Games.",
         "NoExeFound": "Виконуваний файл не знайдено в '{0}'",
@@ -2973,7 +2832,6 @@
         "Appearance": "Вигляд",
         "Injection": "Інжект",
         "Lua": "Налаштування Lua",
-        "Other": "Інше",
         "Paths": "Користувацькі шляхи",
         "Maintenance": "Обслуговування"
       },
@@ -3004,11 +2862,7 @@
           "DisableAll": "Вимкнути всі скрипти одночасно (Безпечний режим)",
           "EnableAll": "Знову увімкнути всі вимкнені скрипти"
         },
-        "NoScriptsDir": "Папку {0} ще не знайдено.\nВиконай інжект один раз, щоб її створити.",
-        "Btn": {
-          "DisableAll": "Вимкнути все",
-          "EnableAll": "Увімкнути все"
-        }
+        "NoScriptsDir": "Папку {0} ще не знайдено.\nВиконай інжект один раз, щоб її створити."
       },
       "Other": {
         "DebugConsole": "Увімкнути зовнішню Debug-консоль",
@@ -3114,7 +2968,6 @@
       "TabCredits": "Автори",
       "BtnWebsite": "Вебсайт",
       "BtnGitHub": "GitHub",
-      "BtnClose": "Закрити",
       "BtnOpenOnline": "Open Online",
       "BtnLabel": "Про YMU",
       "Tooltip": "Переглянути інформацію про проєкт, залежності та ліцензії відкритого вихідного коду",
@@ -3137,16 +2990,10 @@
       "CreditsTestDesc": "Special thanks to all community members and beta testers who tested pre-release builds, verified bug fixes, and suggested improvements across game updates."
     },
     "Context": {
-      "Undo": "Скасувати",
-      "Redo": "Повторити",
       "Cut": "Вирізати",
       "Copy": "Копіювати",
       "Paste": "Вставити",
-      "Delete": "Видалити",
-      "SelectAll": "Виділити все",
-      "Browse": "Огляд...",
-      "OpenExplorer": "Показати у Провіднику",
-      "Clear": "Очистити"
+      "OpenExplorer": "Показати у Провіднику"
     }
   },
   "tr_TR": {
@@ -3160,8 +3007,7 @@
       "Inject": "Inject",
       "Settings": "Ayarlar",
       "Tooltip": {
-        "Risks": "Önemli uyarıları ve bilgileri göster",
-        "ProjectPage": "YMU proje sayfasını tarayıcıda aç"
+        "Risks": "Önemli uyarıları ve bilgileri göster"
       },
       "Mode": {
         "AutoDetected": "{0} algılandı — otomatik seçildi.\nDeğiştirmek için kenar çubuğundaki anahtarı kullan.",
@@ -3173,7 +3019,6 @@
     "Common": {
       "Error": "Hata",
       "Info": "Bilgi",
-      "UnexpectedError": "Beklenmeyen bir hata oluştu",
       "Restart": "Şimdi Yeniden Başlat",
       "Yes": "Evet",
       "No": "Hayır",
@@ -3239,7 +3084,6 @@
       },
       "Tooltip": {
         "Help": "DLL ve FSL kurulum yardımını göster",
-        "Channel": "İndirilecek YimMenu sürümünü seç",
         "ActiveChannel": "Aktif sürüm — kenar çubuğundaki Legacy/Enhanced anahtarıyla değiştir"
       },
       "Dialog": {
@@ -3284,8 +3128,6 @@
         "NoDll": "Önce İndirme sayfasından {0} DLL'ini indir."
       },
       "Error": {
-        "NoDllSelected": "Hata: Inject için DLL seçilmedi veya bulunamadı.",
-        "ProcessLost": "Inject işleminden önce GTA V işlemi kayboldu.",
         "InjectionFailed": "Inject başarısız. Detaylar için loglara bak.",
         "NoRockstarPath": "Rockstar Games kurulum yolu bulunamadı.",
         "NoExeFound": "Executable şurada bulunamadı: '{0}'",
@@ -3323,7 +3165,6 @@
         "Appearance": "Görünüm",
         "Injection": "Inject",
         "Lua": "Lua Ayarları",
-        "Other": "Diğer",
         "Paths": "Özel yollar",
         "Maintenance": "Bakım"
       },
@@ -3354,11 +3195,7 @@
           "DisableAll": "Tüm scriptleri aynı anda devre dışı bırak (Güvenli Mod)",
           "EnableAll": "Devre dışı bırakılan tüm komut dosyalarını yeniden etkinleştir"
         },
-        "NoScriptsDir": "Henüz {0} klasörü bulunamadı.\nOluşturmak için bir kez inject et.",
-        "Btn": {
-          "DisableAll": "Tümünü Devre Dışı Bırak",
-          "EnableAll": "Tümünü Etkinleştir"
-        }
+        "NoScriptsDir": "Henüz {0} klasörü bulunamadı.\nOluşturmak için bir kez inject et."
       },
       "Other": {
         "DebugConsole": "Harici Debug Konsolunu Aç",
@@ -3464,7 +3301,6 @@
       "TabCredits": "Emeği Geçenler",
       "BtnWebsite": "Web Sitesi",
       "BtnGitHub": "GitHub",
-      "BtnClose": "Kapat",
       "BtnOpenOnline": "Open Online",
       "BtnLabel": "YMU Hakkında",
       "Tooltip": "Proje bilgilerini, bağımlılıkları ve açık kaynak lisanslarını görüntüleyin",
@@ -3487,16 +3323,10 @@
       "CreditsTestDesc": "Special thanks to all community members and beta testers who tested pre-release builds, verified bug fixes, and suggested improvements across game updates."
     },
     "Context": {
-      "Undo": "Geri Al",
-      "Redo": "Yinele",
       "Cut": "Kes",
       "Copy": "Kopyala",
       "Paste": "Yapıştır",
-      "Delete": "Sil",
-      "SelectAll": "Tümünü Seç",
-      "Browse": "Gözat...",
-      "OpenExplorer": "Dosya Gezgini'nde Göster",
-      "Clear": "Temizle"
+      "OpenExplorer": "Dosya Gezgini'nde Göster"
     }
   },
   "zh_Hans": {
@@ -3510,8 +3340,7 @@
       "Inject": "注入",
       "Settings": "设置",
       "Tooltip": {
-        "Risks": "显示重要警告和信息",
-        "ProjectPage": "在浏览器中打开 YMU 项目页面"
+        "Risks": "显示重要警告和信息"
       },
       "Mode": {
         "AutoDetected": "检测到 {0} — 已自动选择。\n使用侧边栏的开关进行切换。",
@@ -3523,7 +3352,6 @@
     "Common": {
       "Error": "错误",
       "Info": "信息",
-      "UnexpectedError": "发生意外错误",
       "Restart": "立即重启",
       "Yes": "是",
       "No": "否",
@@ -3589,7 +3417,6 @@
       },
       "Tooltip": {
         "Help": "显示 DLL 和 FSL 安装帮助",
-        "Channel": "选择要下载的 YimMenu 版本",
         "ActiveChannel": "当前版本 — 用侧边栏的 Legacy/Enhanced 开关来切换"
       },
       "Dialog": {
@@ -3634,8 +3461,6 @@
         "NoDll": "请先在下载页面下载 {0} DLL。"
       },
       "Error": {
-        "NoDllSelected": "错误：未选择或未找到用于注入的 DLL。",
-        "ProcessLost": "注入前 GTA V 进程已退出。",
         "InjectionFailed": "注入失败，详情请查看日志。",
         "NoRockstarPath": "找不到 Rockstar Games 安装路径。",
         "NoExeFound": "未在 '{0}' 找到可执行文件",
@@ -3673,7 +3498,6 @@
         "Appearance": "外观",
         "Injection": "注入",
         "Lua": "Lua 设置",
-        "Other": "其他",
         "Paths": "自定义路径",
         "Maintenance": "维护"
       },
@@ -3704,11 +3528,7 @@
           "DisableAll": "一次性禁用所有脚本（安全模式）",
           "EnableAll": "重新启用所有已禁用的脚本"
         },
-        "NoScriptsDir": "尚未找到 {0} 文件夹。\n请先注入并运行一次 YimMenu 以生成该文件夹。",
-        "Btn": {
-          "DisableAll": "全部禁用",
-          "EnableAll": "全部启用"
-        }
+        "NoScriptsDir": "尚未找到 {0} 文件夹。\n请先注入并运行一次 YimMenu 以生成该文件夹。"
       },
       "Other": {
         "DebugConsole": "启用外部调试控制台",
@@ -3814,7 +3634,6 @@
       "TabCredits": "致谢",
       "BtnWebsite": "官方网站",
       "BtnGitHub": "GitHub",
-      "BtnClose": "关闭",
       "BtnOpenOnline": "在线查看",
       "BtnLabel": "关于 YMU",
       "Tooltip": "查看项目信息、依赖项与开源许可",
@@ -3837,16 +3656,10 @@
       "CreditsTestDesc": "特别感谢所有测试预发布版本、验证问题修复并为各次游戏更新提出改进建议的社区成员与 Beta 测试者。"
     },
     "Context": {
-      "Undo": "撤销",
-      "Redo": "重做",
       "Cut": "剪切",
       "Copy": "复制",
       "Paste": "粘贴",
-      "Delete": "删除",
-      "SelectAll": "全选",
-      "Browse": "浏览...",
-      "OpenExplorer": "在资源管理器中显示",
-      "Clear": "清除"
+      "OpenExplorer": "在资源管理器中显示"
     }
   },
   "zh_Hant": {
@@ -3860,8 +3673,7 @@
       "Inject": "注入",
       "Settings": "設定",
       "Tooltip": {
-        "Risks": "顯示重要警告與資訊",
-        "ProjectPage": "在瀏覽器中開啟 YMU 專案頁面"
+        "Risks": "顯示重要警告與資訊"
       },
       "Mode": {
         "AutoDetected": "偵測到 {0} — 已自動選擇。\n使用側邊欄的開關切換。",
@@ -3873,7 +3685,6 @@
     "Common": {
       "Error": "錯誤",
       "Info": "資訊",
-      "UnexpectedError": "發生意外錯誤",
       "Restart": "立即重新啟動",
       "Yes": "是",
       "No": "否",
@@ -3939,7 +3750,6 @@
       },
       "Tooltip": {
         "Help": "顯示 DLL 與 FSL 安裝說明",
-        "Channel": "選擇要下載的 YimMenu 版本",
         "ActiveChannel": "目前版本 — 用側邊欄的 Legacy/Enhanced 開關切換"
       },
       "Dialog": {
@@ -3984,8 +3794,6 @@
         "NoDll": "請先在下載頁面下載 {0} DLL。"
       },
       "Error": {
-        "NoDllSelected": "錯誤：未選擇或找不到要注入的 DLL。",
-        "ProcessLost": "注入前 GTA V 處理程序已結束。",
         "InjectionFailed": "注入失敗，詳情請查看日誌。",
         "NoRockstarPath": "找不到 Rockstar Games 安裝路徑。",
         "NoExeFound": "在 '{0}' 找不到可執行檔",
@@ -4023,7 +3831,6 @@
         "Appearance": "外觀",
         "Injection": "注入",
         "Lua": "Lua 設定",
-        "Other": "其他",
         "Paths": "自訂路徑",
         "Maintenance": "維護"
       },
@@ -4054,11 +3861,7 @@
           "DisableAll": "一次停用所有腳本（安全模式）",
           "EnableAll": "重新啟用所有已停用的腳本"
         },
-        "NoScriptsDir": "尚未找到 {0} 資料夾。\n請先注入並執行一次 YimMenu 以建立該資料夾。",
-        "Btn": {
-          "DisableAll": "全部停用",
-          "EnableAll": "全部啟用"
-        }
+        "NoScriptsDir": "尚未找到 {0} 資料夾。\n請先注入並執行一次 YimMenu 以建立該資料夾。"
       },
       "Other": {
         "DebugConsole": "啟用外部除錯控制台",
@@ -4164,7 +3967,6 @@
       "TabCredits": "致謝",
       "BtnWebsite": "官方網站",
       "BtnGitHub": "GitHub",
-      "BtnClose": "關閉",
       "BtnOpenOnline": "線上檢視",
       "BtnLabel": "關於 YMU",
       "Tooltip": "檢視專案資訊、相依性與開源授權",
@@ -4187,16 +3989,10 @@
       "CreditsTestDesc": "特別感謝所有測試預先發佈版本、驗證問題修正並為各次遊戲更新提出改進建議的社群成員與 Beta 測試者。"
     },
     "Context": {
-      "Undo": "復原",
-      "Redo": "重做",
       "Cut": "剪下",
       "Copy": "複製",
       "Paste": "貼上",
-      "Delete": "刪除",
-      "SelectAll": "全選",
-      "Browse": "瀏覽...",
-      "OpenExplorer": "在檔案總管中顯示",
-      "Clear": "清除"
+      "OpenExplorer": "在檔案總管中顯示"
     }
   },
   "zh_TW": {
@@ -4210,8 +4006,7 @@
       "Inject": "注入",
       "Settings": "設定",
       "Tooltip": {
-        "Risks": "顯示重要警告與資訊",
-        "ProjectPage": "在瀏覽器中開啟 YMU 專案頁面"
+        "Risks": "顯示重要警告與資訊"
       },
       "Mode": {
         "AutoDetected": "偵測到 {0} — 已自動選擇。\n使用側邊欄的開關切換。",
@@ -4223,7 +4018,6 @@
     "Common": {
       "Error": "錯誤",
       "Info": "資訊",
-      "UnexpectedError": "發生意外錯誤",
       "Restart": "立即重新啟動",
       "Yes": "是",
       "No": "否",
@@ -4289,7 +4083,6 @@
       },
       "Tooltip": {
         "Help": "顯示 DLL 與 FSL 安裝說明",
-        "Channel": "選擇要下載的 YimMenu 版本",
         "ActiveChannel": "目前版本 — 用側邊欄的 Legacy/Enhanced 開關切換"
       },
       "Dialog": {
@@ -4334,8 +4127,6 @@
         "NoDll": "請先在下載頁面下載 {0} DLL。"
       },
       "Error": {
-        "NoDllSelected": "錯誤：未選取或找不到要注入的 DLL。",
-        "ProcessLost": "注入前 GTA V 處理程序已結束。",
         "InjectionFailed": "注入失敗，詳情請查看記錄檔。",
         "NoRockstarPath": "找不到 Rockstar Games 安裝路徑。",
         "NoExeFound": "在 '{0}' 找不到可執行檔",
@@ -4373,7 +4164,6 @@
         "Appearance": "外觀",
         "Injection": "注入",
         "Lua": "Lua 設定",
-        "Other": "其他",
         "Paths": "自訂路徑",
         "Maintenance": "維護"
       },
@@ -4404,11 +4194,7 @@
           "DisableAll": "一次停用所有腳本（安全模式）",
           "EnableAll": "重新啟用所有已停用的腳本"
         },
-        "NoScriptsDir": "尚未找到 {0} 資料夾。\n請先注入並執行一次 YimMenu 以建立該資料夾。",
-        "Btn": {
-          "DisableAll": "全部停用",
-          "EnableAll": "全部啟用"
-        }
+        "NoScriptsDir": "尚未找到 {0} 資料夾。\n請先注入並執行一次 YimMenu 以建立該資料夾。"
       },
       "Other": {
         "DebugConsole": "啟用外部除錯主控台",
@@ -4514,7 +4300,6 @@
       "TabCredits": "致謝",
       "BtnWebsite": "官方網站",
       "BtnGitHub": "GitHub",
-      "BtnClose": "關閉",
       "BtnOpenOnline": "線上檢視",
       "BtnLabel": "關於 YMU",
       "Tooltip": "檢視專案資訊、相依性與開源授權",
@@ -4537,16 +4322,10 @@
       "CreditsTestDesc": "特別感謝所有測試預先釋出版本、驗證問題修正並為各次遊戲更新提出改進建議的社群成員與 Beta 測試者。"
     },
     "Context": {
-      "Undo": "復原",
-      "Redo": "重做",
       "Cut": "剪下",
       "Copy": "複製",
       "Paste": "貼上",
-      "Delete": "刪除",
-      "SelectAll": "全選",
-      "Browse": "瀏覽...",
-      "OpenExplorer": "在檔案總管中顯示",
-      "Clear": "清除"
+      "OpenExplorer": "在檔案總管中顯示"
     }
   },
   "ja_JP": {
@@ -4560,8 +4339,7 @@
       "Inject": "インジェクト",
       "Settings": "設定",
       "Tooltip": {
-        "Risks": "重要な警告と情報を表示",
-        "ProjectPage": "ブラウザでYMUのプロジェクトページを開く"
+        "Risks": "重要な警告と情報を表示"
       },
       "Mode": {
         "AutoDetected": "{0} を検出しました — 自動的に選択しました。\nサイドバーのスイッチで変更できます。",
@@ -4573,7 +4351,6 @@
     "Common": {
       "Error": "エラー",
       "Info": "情報",
-      "UnexpectedError": "予期せぬエラーが発生しました",
       "Restart": "今すぐ再起動",
       "Yes": "はい",
       "No": "いいえ",
@@ -4639,7 +4416,6 @@
       },
       "Tooltip": {
         "Help": "DLLとFSLのインストールヘルプを表示",
-        "Channel": "ダウンロードするYimMenuのバージョンを選択",
         "ActiveChannel": "有効なエディション — サイドバーの Legacy/Enhanced スイッチで切り替えます"
       },
       "Dialog": {
@@ -4684,8 +4460,6 @@
         "NoDll": "まずダウンロードページで {0} DLL をダウンロードしてください。"
       },
       "Error": {
-        "NoDllSelected": "エラー: インジェクトするDLLが選択されていないか、見つかりません。",
-        "ProcessLost": "インジェクト前にGTA V プロセスが消失しました。",
         "InjectionFailed": "インジェクト失敗。詳細はログを確認してください。",
         "NoRockstarPath": "Rockstar Gamesのインストールパスが見つかりません。",
         "NoExeFound": "'{0}' に実行ファイルが見つかりません",
@@ -4723,7 +4497,6 @@
         "Appearance": "外観",
         "Injection": "インジェクト",
         "Lua": "Lua 設定",
-        "Other": "その他",
         "Paths": "カスタムパス",
         "Maintenance": "メンテナンス"
       },
@@ -4754,11 +4527,7 @@
           "DisableAll": "すべてのスクリプトを一度に無効化（セーフモード）",
           "EnableAll": "無効化されたすべてのスクリプトを再度有効化"
         },
-        "NoScriptsDir": "{0} フォルダーがまだ見つかりません。\n一度インジェクトして作成してください。",
-        "Btn": {
-          "DisableAll": "すべて無効化",
-          "EnableAll": "すべて有効化"
-        }
+        "NoScriptsDir": "{0} フォルダーがまだ見つかりません。\n一度インジェクトして作成してください。"
       },
       "Other": {
         "DebugConsole": "外部デバッグコンソールを有効化",
@@ -4864,7 +4633,6 @@
       "TabCredits": "クレジット",
       "BtnWebsite": "ウェブサイト",
       "BtnGitHub": "GitHub",
-      "BtnClose": "閉じる",
       "BtnOpenOnline": "Open Online",
       "BtnLabel": "YMU について",
       "Tooltip": "プロジェクト情報、依存関係、オープンソースライセンスを表示します",
@@ -4887,16 +4655,10 @@
       "CreditsTestDesc": "Special thanks to all community members and beta testers who tested pre-release builds, verified bug fixes, and suggested improvements across game updates."
     },
     "Context": {
-      "Undo": "元に戻す",
-      "Redo": "やり直し",
       "Cut": "切り取り",
       "Copy": "コピー",
       "Paste": "貼り付け",
-      "Delete": "削除",
-      "SelectAll": "すべて選択",
-      "Browse": "参照...",
-      "OpenExplorer": "エクスプローラーで表示",
-      "Clear": "クリア"
+      "OpenExplorer": "エクスプローラーで表示"
     }
   },
   "ko_KR": {
@@ -4910,8 +4672,7 @@
       "Inject": "인젝트",
       "Settings": "설정",
       "Tooltip": {
-        "Risks": "중요한 경고와 정보를 표시합니다",
-        "ProjectPage": "브라우저에서 YMU 프로젝트 페이지를 엽니다"
+        "Risks": "중요한 경고와 정보를 표시합니다"
       },
       "Mode": {
         "Legacy": "Legacy",
@@ -4923,7 +4684,6 @@
     "Common": {
       "Error": "오류",
       "Info": "정보",
-      "UnexpectedError": "예기치 않은 오류가 발생했습니다",
       "Restart": "지금 재시작",
       "Yes": "예",
       "No": "아니요",
@@ -4989,7 +4749,6 @@
       },
       "Tooltip": {
         "Help": "DLL 및 FSL 설치 도움말을 표시합니다",
-        "Channel": "다운로드할 YimMenu 버전을 선택합니다",
         "ActiveChannel": "현재 사용 중인 에디션 — 사이드바의 Legacy/Enhanced 스위치로 변경할 수 있습니다"
       },
       "Dialog": {
@@ -5034,8 +4793,6 @@
         "NoDll": "먼저 다운로드 페이지에서 {0} DLL을 다운로드하세요."
       },
       "Error": {
-        "NoDllSelected": "오류: 인젝트할 DLL이 선택되지 않았거나 찾을 수 없습니다.",
-        "ProcessLost": "인젝트 전에 GTA V 프로세스가 사라졌습니다.",
         "InjectionFailed": "인젝트에 실패했습니다. 자세한 내용은 로그를 확인하세요.",
         "NoRockstarPath": "Rockstar Games 설치 경로를 찾을 수 없습니다.",
         "CustomPathInvalid": "사용자 지정 GTA V 경로가 설정되지 않았거나 더 이상 존재하지 않습니다.\n설정 페이지에서 다시 설정해 주세요.",
@@ -5073,7 +4830,6 @@
         "Appearance": "외관",
         "Injection": "인젝트",
         "Lua": "Lua 설정",
-        "Other": "기타",
         "Paths": "사용자 지정 경로",
         "Maintenance": "유지 관리"
       },
@@ -5104,11 +4860,7 @@
           "DisableAll": "모든 스크립트를 한 번에 비활성화 (안전 모드)",
           "EnableAll": "비활성화된 모든 스크립트를 다시 활성화"
         },
-        "NoScriptsDir": "{0} 폴더를 아직 찾을 수 없습니다.\n한 번 인젝트하여 실행하면 생성됩니다.",
-        "Btn": {
-          "DisableAll": "모두 비활성화",
-          "EnableAll": "모두 활성화"
-        }
+        "NoScriptsDir": "{0} 폴더를 아직 찾을 수 없습니다.\n한 번 인젝트하여 실행하면 생성됩니다."
       },
       "Other": {
         "DebugConsole": "외부 디버그 콘솔 활성화",
@@ -5214,7 +4966,6 @@
       "TabCredits": "크레딧",
       "BtnWebsite": "웹사이트",
       "BtnGitHub": "GitHub",
-      "BtnClose": "닫기",
       "BtnOpenOnline": "Open Online",
       "BtnLabel": "YMU 정보",
       "Tooltip": "프로젝트 정보, 종속성 및 오픈 소스 라이선스를 확인합니다",
@@ -5237,16 +4988,10 @@
       "CreditsTestDesc": "Special thanks to all community members and beta testers who tested pre-release builds, verified bug fixes, and suggested improvements across game updates."
     },
     "Context": {
-      "Undo": "실행 취소",
-      "Redo": "다시 실행",
       "Cut": "잘라내기",
       "Copy": "복사",
       "Paste": "붙여넣기",
-      "Delete": "삭제",
-      "SelectAll": "모두 선택",
-      "Browse": "찾아보기...",
-      "OpenExplorer": "파일 탐색기에서 표시",
-      "Clear": "지우기"
+      "OpenExplorer": "파일 탐색기에서 표시"
     }
   },
   "ar_SA": {
@@ -5260,8 +5005,7 @@
       "Inject": "الحقن",
       "Settings": "الإعدادات",
       "Tooltip": {
-        "Risks": "عرض التحذيرات والمعلومات الهامة",
-        "ProjectPage": "فتح صفحة مشروع YMU في المتصفح"
+        "Risks": "عرض التحذيرات والمعلومات الهامة"
       },
       "Mode": {
         "Legacy": "Legacy",
@@ -5273,7 +5017,6 @@
     "Common": {
       "Error": "خطأ",
       "Info": "معلومات",
-      "UnexpectedError": "حدث خطأ غير متوقع",
       "Restart": "إعادة التشغيل الآن",
       "Yes": "نعم",
       "No": "لا",
@@ -5339,7 +5082,6 @@
       },
       "Tooltip": {
         "Help": "عرض تعليمات تثبيت DLL و FSL",
-        "Channel": "اختر إصدار YimMenu المراد تحميله",
         "ActiveChannel": "الإصدار النشط — يمكنك تغييره عبر مفتاح Legacy/Enhanced في الشريط الجانبي"
       },
       "Dialog": {
@@ -5384,8 +5126,6 @@
         "NoDll": "قم بتنزيل ملف الـ DLL الخاص بـ {0} من تبويب التحميل أولاً."
       },
       "Error": {
-        "NoDllSelected": "خطأ: لم يتم اختيار أو العثور على ملف DLL للحقن.",
-        "ProcessLost": "أغلقت عملية GTA V قبل إجراء الحقن.",
         "InjectionFailed": "فشل الحقن. يرجى مراجعة السجلات (Logs) للتفاصيل.",
         "NoRockstarPath": "تعذر العثور على مسار تثبيت Rockstar Games.",
         "CustomPathInvalid": "المسار المخصص لـ GTA V غير محدد أو لم يعد موجودًا.\nيرجى تحديده مجددًا من تبويب الإعدادات.",
@@ -5424,7 +5164,6 @@
         "Injection": "الحقن",
         "Lua": "إعدادات Lua",
         "Maintenance": "الصيانة",
-        "Other": "أخرى",
         "Paths": "المسارات المخصصة"
       },
       "Inject": {
@@ -5446,10 +5185,6 @@
         "AutoReload": "إعادة تحميل تلقائية للسكربتات المعدلة",
         "ListDisabled": "معطل",
         "ListEnabled": "مفعل",
-        "Btn": {
-          "DisableAll": "تعطيل الكل",
-          "EnableAll": "تفعيل الكل"
-        },
         "Tooltip": {
           "AutoReload": "تطبيق التعديلات تلقائيًا فور حفظ ملفات سكربتات Lua",
           "Enable": "تفعيل السكربتات المحددة",
@@ -5564,7 +5299,6 @@
       "TabCredits": "شكر وتقدير",
       "BtnWebsite": "الموقع الإلكتروني",
       "BtnGitHub": "GitHub",
-      "BtnClose": "إغلاق",
       "BtnOpenOnline": "Open Online",
       "BtnLabel": "حول YMU",
       "Tooltip": "عرض معلومات المشروع والتبعيات وتراخيص المصدر المفتوح",
@@ -5587,16 +5321,10 @@
       "CreditsTestDesc": "Special thanks to all community members and beta testers who tested pre-release builds, verified bug fixes, and suggested improvements across game updates."
     },
     "Context": {
-      "Undo": "تراجع",
-      "Redo": "إعادة",
       "Cut": "قص",
       "Copy": "نسخ",
       "Paste": "لصق",
-      "Delete": "حذف",
-      "SelectAll": "تحديد الكل",
-      "Browse": "استعراض...",
-      "OpenExplorer": "إظهار في مستكشف الملفات",
-      "Clear": "مسح"
+      "OpenExplorer": "إظهار في مستكشف الملفات"
     }
   }
 }

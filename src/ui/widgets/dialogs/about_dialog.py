@@ -528,7 +528,7 @@ class AboutDialog(QDialog):
             Copyright: © 2024-2026 NiiV3AU. Free for non-commercial and permitted use.{lrm}
           </div>
           <div dir='{dir_attr}' align='{text_align}' style='{card_style}'>
-            <b>PySide6 / Qt6</b> (Official Python GUI Framework)<br>
+            <b>PySide6 / Qt6</b> (Official Python GUI Framework, incl. shiboken6)<br>
             License: {link("https://www.qt.io/licensing/", "pyside-lgpl", hovered_link, "GNU LGPL v3.0")}{lrm}<br>
             Copyright: © The Qt Company Ltd. and other contributors.{lrm}
           </div>
@@ -543,9 +543,9 @@ class AboutDialog(QDialog):
             Copyright: © Cole Bemis, Lucide Contributors.{lrm}
           </div>
           <div dir='{dir_attr}' align='{text_align}' style='{card_style}'>
-            <b>requests</b> (HTTP Networking Client)<br>
-            License: {link("https://www.apache.org/licenses/LICENSE-2.0", "requests-apache", hovered_link, "Apache License 2.0")}{lrm}<br>
-            Copyright: © Kenneth Reitz.{lrm}
+            <b>requests</b> (HTTP Networking Client; bundles urllib3, charset-normalizer, idna, certifi)<br>
+            License: {link("https://www.apache.org/licenses/LICENSE-2.0", "requests-apache", hovered_link, "Apache License 2.0")}{lrm} (bundled deps: MIT / BSD-3-Clause / MPL-2.0){lrm}<br>
+            Copyright: © Kenneth Reitz and contributors (see THIRD-PARTY-NOTICES.md).{lrm}
           </div>
           <div dir='{dir_attr}' align='{text_align}' style='{card_style}'>
             <b>YimMenu & YimMenuV2</b> (Grand Theft Auto V Mod Menus)<br>

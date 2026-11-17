@@ -6,8 +6,8 @@ We gratefully acknowledge the following components and their respective licenses
 
 ---
 
-## 1. PySide6 / Qt6
-- **Project:** PySide6 (Official Python GUI Framework for Qt 6)
+## 1. PySide6 / Qt6 (incl. shiboken6)
+- **Project:** PySide6 & shiboken6 (Official Python GUI Framework & Runtime Bindings for Qt 6)
 - **Copyright:** (C) The Qt Company Ltd. and other contributors.
 - **License:** GNU Lesser General Public License version 3.0 (LGPL v3.0)
 - **License Text:** [src/assets/licenses/LICENSE-LGPL-3.0.txt](src/assets/licenses/LICENSE-LGPL-3.0.txt)
@@ -18,7 +18,7 @@ We gratefully acknowledge the following components and their respective licenses
 - **Project:** Rubik Font Family
 - **Copyright:** (C) 2015 The Rubik Project Authors (Hubert & Fischer, Meir Sadan)
 - **License:** SIL Open Font License 1.1 (OFL)
-- **License Text:** [src/assets/licenses/OFL.txt](src/assets/licenses/OFL.txt)
+- **License Text:** [src/assets/fonts/OFL.txt](src/assets/fonts/OFL.txt)
 - **Website:** https://openfontlicense.org/open-font-license-official-text/
 
 ## 3. Lucide Icons
@@ -34,6 +34,30 @@ We gratefully acknowledge the following components and their respective licenses
 - **License:** Apache License 2.0
 - **License Text:** [src/assets/licenses/LICENSE-APACHE-2.0.txt](src/assets/licenses/LICENSE-APACHE-2.0.txt)
 - **Website:** https://www.apache.org/licenses/LICENSE-2.0
+
+## 5. urllib3
+- **Project:** urllib3 (HTTP client used directly for connection pooling and by Requests)
+- **Copyright:** (C) 2008-2020 Andrey Petrov and contributors
+- **License:** MIT License
+- **Website:** https://github.com/urllib3/urllib3
+
+## 6. charset-normalizer
+- **Project:** charset-normalizer (transitive dependency of Requests)
+- **Copyright:** (C) 2025 TAHRI Ahmed R.
+- **License:** MIT License
+- **Website:** https://github.com/jawah/charset_normalizer
+
+## 7. idna
+- **Project:** idna (transitive dependency of Requests)
+- **Copyright:** (C) 2013-2026 Kim Davies and contributors
+- **License:** BSD 3-Clause License
+- **Website:** https://github.com/kjd/idna
+
+## 8. certifi
+- **Project:** certifi (Mozilla CA bundle; transitive dependency of Requests)
+- **Copyright:** (C) Kenneth Reitz and certifi contributors
+- **License:** Mozilla Public License 2.0 (MPL-2.0)
+- **Website:** https://github.com/certifi/python-certifi
 
 ---
 

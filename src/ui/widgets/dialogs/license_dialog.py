@@ -407,7 +407,7 @@ LICENSE_METADATA = {
     },
     "rubik-ofl": {
         "title": "SIL Open Font License 1.1 (Rubik)",
-        "files": ["assets/licenses/OFL.txt"],
+        "files": ["assets/fonts/OFL.txt"],
         "url": "https://openfontlicense.org/open-font-license-official-text/",
         "is_markdown": False,
     },
