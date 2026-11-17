@@ -25,7 +25,7 @@ The modern, all-in-one launchpad for YimMenu. **Always updated, always ready.**
 - **Automated DLL Management:** Download and update YimMenu with a single click, protected by SHA-256 integrity verification.
 - **Smart Safety Checks:** Automatic 64-bit architecture validation and non-blocking BattlEye service detection with clear risk guidance.
 - **Integrated Game Launcher:** Start GTA V directly via Steam, Epic Games, Rockstar Games Launcher, or a custom directory.
-- **Native Injection Engine:** High-performance Win32 Ctypes injection with native UTF-16 (LoadLibraryW) path handling and in-memory module verification.
+- **Native Injection Engine:** High-performance native 64-bit C extension (`core.win32._ymu_inject`) with UTF-16 (`LoadLibraryW`) path handling and in-memory module verification.
 - **Lua Script Manager:** Easily enable, disable, and organize scripts on the fly, with direct access to scripts folders and auto-reload settings.
 - **Multi-Language Support:** Available in 16 languages with over-the-air translation updates directly within the app.
 - **Modern UI/UX:** A clean, responsive interface featuring both dark and light modes, fluid transitions, and full RTL layout support.
@@ -144,10 +144,10 @@ Configure local git hooks to ensure commit and pre-commit checks run locally:
 git config core.hooksPath .githooks
 ```
 
-For reference, `uv sync` pulls in [PySide6](https://pypi.org/project/PySide6/) and [requests](https://pypi.org/project/requests/) as runtime dependencies, [ruff](https://docs.astral.sh/ruff/), [ty](https://docs.astral.sh/ty/), and [pyrefly](https://github.com/facebook/pyrefly) for linting and type checking, plus [Nuitka](https://pypi.org/project/Nuitka/) for building.
+For reference, `uv sync` pulls in [PySide6](https://pypi.org/project/PySide6/), [requests](https://pypi.org/project/requests/), and [urllib3](https://pypi.org/project/urllib3/) as runtime dependencies, compiles the in-repo native C extension (`core.win32._ymu_inject` via `setup.py`), and installs [ruff](https://docs.astral.sh/ruff/), [ty](https://docs.astral.sh/ty/), [pyrefly](https://github.com/facebook/pyrefly), and [Nuitka](https://pypi.org/project/Nuitka/) for checking and building.
 
-> **Not using uv?** Dependencies are declared in `pyproject.toml`, so plain pip works as well:
-> `python -m venv .venv && .venv\Scripts\activate`, then install the runtime dependencies and `pip install nuitka` to build.
+> **Not using uv?** Dependencies and the native extension build config are declared in `pyproject.toml` and `setup.py`. With Visual Studio C++ Build Tools installed:
+> `python -m venv .venv && .venv\Scripts\activate && pip install -e .` and `pip install nuitka` to build.
 
 ### Run from source
 
@@ -160,7 +160,7 @@ uv run python src/main.py
 This project uses **Nuitka** to create a high-performance, compact executable. From the project root, run:
 
 ```bash
-uv run python -m nuitka --onefile --standalone --enable-plugin=pyside6 --windows-icon-from-ico=src/assets/icons/ymu.ico --include-data-dir=src/assets=assets --include-data-dir=src/ui/styles=ui/styles --windows-console-mode=disable --assume-yes-for-downloads --output-dir=dist --output-filename=YMU.exe src/main.py
+uv run python -m nuitka --onefile --onefile-tempdir-spec="{CACHE_DIR}/{COMPANY}/{PRODUCT}/{VERSION}" --standalone --enable-plugin=pyside6 --noinclude-setuptools-mode=nofollow --windows-icon-from-ico=src/assets/icons/ymu.ico --include-data-dir=src/assets=assets --include-data-dir=src/ui/styles=ui/styles --windows-console-mode=disable --assume-yes-for-downloads --company-name="YMU" --product-name="YMU" --file-version="1.2.1" --product-version="1.2.1" --output-dir=dist --output-filename=YMU.exe src/main.py
 ```
 
 This creates `YMU.exe` in the `dist` folder.

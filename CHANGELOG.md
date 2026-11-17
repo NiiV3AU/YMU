@@ -7,18 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-11-17
+
 ### Changed
 
 - Moved Windows DLL injection from Python `ctypes` calls into an in-repo native 64-bit C extension (`core.win32._ymu_inject`) to isolate remote memory/thread Win32 APIs and release the GIL during injection waits.
 - Replaced PowerShell UAC prompts when editing `-nobattleye` in protected game folders with direct in-place YMU self-elevation and strict `commandline.txt` target validation.
 - Updated the bundled Lucide icon pack from v1.61.0 to v1.72.0.
 - Merged the Settings Maintenance and Other cards into a single Maintenance card, and modularized Win32, game launcher, settings cards, modal dialogs, theme tokens, and `AppBus` coordination alongside connection-pooled HTTP requests, LRU-cached SVG rendering, and deferred startup directory initialization.
+- Added cooperative `threading.Event` cancellation across HTTP requests, update checks, and injection waits, captured Win32 errors deterministically via `use_last_error=True`, and ensured the single-instance mutex handle is released explicitly on shutdown.
+- Expanded `THIRD-PARTY-NOTICES.md` and the About dialog's Licenses tab to cover `shiboken6`, `urllib3`, `charset-normalizer`, `idna`, and `certifi`, and removed duplicate `OFL.txt` and 15 unused localization keys.
 
 ### Fixed
 
-- Fixed an exclusive-task lock race condition in `WorkerManager` where delayed queued signals could release a newer task's active key, and ensured single-instance restart-timeout failures exit cleanly instead of starting a second unguarded instance.
-- Fixed update-check sequence tracking on duplicate triggers in `DownloadPage` so skipped checks no longer discard the active check's result.
-- Fixed disabled Lua bulk-action buttons (`Enable All` / `Disable All`) losing their border on empty lists, and prevented disabled `StatefulButton` controls from reacting to hover/focus icon swaps or keeping a pointing-hand cursor.
+- Fixed an exclusive-task lock race condition in `WorkerManager` where delayed queued signals could release a newer task's active key, preserved tracking state when shutdown cleanup times out, and ensured single-instance restart-timeout failures exit cleanly instead of starting a second unguarded instance.
+- Fixed update-check sequence tracking and edition-isolated download progress in `DownloadPage` so duplicate checks no longer discard active results, progress relays safely onto the GUI thread across edition switches, and errors reset the progress bar cleanly.
+- Fixed `commandline.txt` UTF-16 BE serialization to preserve the byte-order mark (`\ufeff`) when toggling `-nobattleye`, and stopped stale cache fallbacks on forced refresh or HTTP 403 rate limits.
+- Fixed disabled Lua bulk-action buttons losing their border on empty lists, moved bulk Safe Mode toggles off the GUI thread, prevented duplicate script rows during moves, and prevented disabled `StatefulButton` controls from reacting to hover/focus icon swaps or keeping a pointing-hand cursor.
+- Fixed sidebar button text clipping in wide locales (`uk_UA`, `pt_BR`), closing-notification tag collisions in `NotificationManager`, and 4-part Nuitka runtime cache directory retention in `cleanup_old_runtime_dirs()`.
 
 ## [1.2.0] - 2026-10-22
 
@@ -329,7 +335,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Real-time download progress bar and status indicators.
 - Clean, dark-themed desktop interface.
 
-[Unreleased]: https://github.com/NiiV3AU/YMU/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/NiiV3AU/YMU/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/NiiV3AU/YMU/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/NiiV3AU/YMU/compare/v1.1.11...v1.2.0
 [1.1.11]: https://github.com/NiiV3AU/YMU/compare/v1.1.10...v1.1.11
 [1.1.10]: https://github.com/NiiV3AU/YMU/compare/v1.1.9...v1.1.10

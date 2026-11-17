@@ -1,10 +1,6 @@
-[build-system]
-requires = ["setuptools>=84.2.1"]
-build-backend = "setuptools.build_meta"
-
 [project]
 name = "ymu"
-version = "1.2.0"
+version = "1.2.1"
 description = "The smart launcher for YimMenu: Always updated, always ready."
 readme = "README.md"
 requires-python = ">=3.12"
@@ -12,21 +8,44 @@ dependencies = ["pyside6>=6.12.0", "requests>=2.34.2", "urllib3>=2.8.0"]
 
 [dependency-groups]
 dev = [
-    "nuitka>=4.3.5",
-    "pyrefly>=1.4.1",
-    "pytest>=9.2.0",
-    "pytest-qt>=4.5.0",
-    "ruff>=0.17.5",
-    "setuptools>=84.2.1",
-    "ty>=0.0.101",
+  "nuitka>=4.3.5",
+  "pyrefly>=1.4.1",
+  "pytest>=9.2.0",
+  "pytest-qt>=4.5.0",
+  "ruff>=0.17.5",
+  "setuptools>=84.2.1",
+  "ty>=0.0.104",
 ]
 
-[tool.setuptools]
-package-dir = { "" = "src" }
-include-package-data = false
+[build-system]
+requires = ["setuptools>=84.2.1"]
+build-backend = "setuptools.build_meta"
 
-[tool.setuptools.packages.find]
-where = ["src"]
+[tool.pyrefly]
+project-includes = ["src/**/*.py"]
+check-unannotated-defs = true
+permissive-ignores = true
+strict-partial-subtyping = true
+treat-all-caps-as-final = true
+
+[tool.pyrefly.errors]
+uninitialized-instance-variable = true
+assert-type-unspellable-subtype = true
+untyped-function-decorator = true
+untyped-class-decorator = true
+untyped-namedtuple = true
+redundant-cast = true
+redundant-condition = true
+unused-ignore = true
+unused-type-ignore = true
+bad-override = true
+missing-super-call = true
+unnecessary-comparison = true
+unnecessary-type-conversion = true
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]
 
 [tool.ruff]
 target-version = "py312"
@@ -34,53 +53,53 @@ src = ["src"]
 
 [tool.ruff.lint]
 select = [
-    "E",     # pycodestyle errors
-    "W",     # pycodestyle warnings
-    "F",     # Pyflakes
-    "I",     # isort
-    "B",     # flake8-bugbear
-    "UP",    # pyupgrade (Python 3.12 modern idioms)
-    "SIM",   # flake8-simplify
-    "RUF",   # Ruff-specific rules
-    "C4",    # flake8-comprehensions
-    "TID",   # flake8-tidy-imports
-    "PIE",   # flake8-pie
-    "PGH",   # pygrep-hooks
-    "RSE",   # flake8-raise
-    "RET",   # flake8-return
-    "SLOT",  # flake8-slots
-    "ASYNC", # flake8-async
-    "YTT",   # flake8-2020
-    "PLE",   # Pylint errors
-    "PLW",   # Pylint warnings
-    "PLC",   # Pylint conventions
-    "PERF",  # Perflint
-    "TC",    # flake8-type-checking
-    "LOG",   # flake8-logging
-    "A",     # flake8-builtins
-    "Q",     # flake8-quotes
-    "T10",   # flake8-debugger (prevents committed breakpoints)
-    "ICN",   # flake8-import-conventions
-    "INP",   # flake8-no-pep420
-    "PYI",   # flake8-pyi
-    "DTZ",   # flake8-datetimez
-    "FA",    # flake8-future-annotations
-    "FURB",  # refurb (modern python idioms)
-    "FLY",   # flynt (f-string conversion)
-    "PT",    # flake8-pytest-style
+  "E",  # pycodestyle errors
+  "W",  # pycodestyle warnings
+  "F",  # Pyflakes
+  "I",  # isort
+  "B",  # flake8-bugbear
+  "UP",  # pyupgrade (Python 3.12 modern idioms)
+  "SIM",  # flake8-simplify
+  "RUF",  # Ruff-specific rules
+  "C4",  # flake8-comprehensions
+  "TID",  # flake8-tidy-imports
+  "PIE",  # flake8-pie
+  "PGH",  # pygrep-hooks
+  "RSE",  # flake8-raise
+  "RET",  # flake8-return
+  "SLOT",  # flake8-slots
+  "ASYNC",  # flake8-async
+  "YTT",  # flake8-2020
+  "PLE",  # Pylint errors
+  "PLW",  # Pylint warnings
+  "PLC",  # Pylint conventions
+  "PERF",  # Perflint
+  "TC",  # flake8-type-checking
+  "LOG",  # flake8-logging
+  "A",  # flake8-builtins
+  "Q",  # flake8-quotes
+  "T10",  # flake8-debugger (prevents committed breakpoints)
+  "ICN",  # flake8-import-conventions
+  "INP",  # flake8-no-pep420
+  "PYI",  # flake8-pyi
+  "DTZ",  # flake8-datetimez
+  "FA",  # flake8-future-annotations
+  "FURB",  # refurb (modern python idioms)
+  "FLY",  # flynt (f-string conversion)
+  "PT",  # flake8-pytest-style
 ]
 ignore = [
-    "E501",    # line-too-long (visual wrapping handled via VS Code Soft-Wrap; code formatting by ruff format)
-    "SIM105",  # use contextlib.suppress (explicit try-except-pass in cleanup blocks is preferred)
-    "RET505",  # unnecessary else after return (preserves readable symmetric branching)
-    "PLW0603", # global statement (legitimate singleton state in get_config)
-    "PLC0415", # import-outside-top-level (intentional lazy/conditional imports in paths.py and utils.py)
+  "E501",  # line-too-long (visual wrapping handled via VS Code Soft-Wrap; code formatting by ruff format)
+  "SIM105",  # use contextlib.suppress (explicit try-except-pass in cleanup blocks is preferred)
+  "RET505",  # unnecessary else after return (preserves readable symmetric branching)
+  "PLW0603",  # global statement (legitimate singleton state in get_config)
+  "PLC0415",  # import-outside-top-level (intentional lazy/conditional imports in paths.py and utils.py)
 ]
 
 [tool.ruff.lint.per-file-ignores]
 "src/main.py" = [
-    "E402",
-] # Module-level imports must follow Win32 single-instance mutex check
+  "E402",
+]  # Module-level imports must follow Win32 single-instance mutex check
 
 [tool.ruff.lint.isort]
 known-first-party = ["core", "ui"]
@@ -93,6 +112,13 @@ quote-style = "double"
 indent-style = "space"
 line-ending = "auto"
 docstring-code-format = true
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+include-package-data = false
+
+[tool.setuptools.packages.find]
+where = ["src"]
 
 [tool.ty.environment]
 python-version = "3.12"
@@ -119,29 +145,3 @@ possibly-missing-import = "error"
 possibly-unresolved-reference = "error"
 unsound-yield = "error"
 unsupported-dynamic-base = "error"
-
-[tool.pyrefly]
-project-includes = ["src/**/*.py"]
-check-unannotated-defs = true
-permissive-ignores = true
-strict-partial-subtyping = true
-treat-all-caps-as-final = true
-
-[tool.pyrefly.errors]
-uninitialized-instance-variable = true
-assert-type-unspellable-subtype = true
-untyped-function-decorator = true
-untyped-class-decorator = true
-untyped-namedtuple = true
-redundant-cast = true
-redundant-condition = true
-unused-ignore = true
-unused-type-ignore = true
-bad-override = true
-missing-super-call = true
-unnecessary-comparison = true
-unnecessary-type-conversion = true
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]
-pythonpath = ["src", "tests"]
