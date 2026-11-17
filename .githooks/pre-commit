@@ -25,11 +25,16 @@ if [ -n "$(git ls-files --others --exclude-standard)" ]; then
     fail=1
 fi
 
-# 2. Lint and type check the sources that actually ship.
+# 2. Lint, format, and type check the sources that actually ship.
 if command -v uv >/dev/null 2>&1; then
-    if ! uv run ruff check src >/dev/null 2>&1; then
-        echo "pre-commit: ruff check src failed"
-        uv run ruff check src
+    if ! uv run ruff format --check src setup.py >/dev/null 2>&1; then
+        echo "pre-commit: ruff format --check src setup.py failed"
+        uv run ruff format --check src setup.py
+        fail=1
+    fi
+    if ! uv run ruff check src setup.py >/dev/null 2>&1; then
+        echo "pre-commit: ruff check src setup.py failed"
+        uv run ruff check src setup.py
         fail=1
     fi
     if ! uv run ty check src >/dev/null 2>&1; then
