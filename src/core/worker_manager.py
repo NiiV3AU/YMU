@@ -6,7 +6,17 @@ import threading
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
-from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal, Slot
+from PySide6.QtCore import (
+    QObject,
+    QRunnable,
+    Qt,
+    QThread,
+    QThreadPool,
+    QTimer,
+    Signal,
+    Slot,
+)
+from shiboken6 import Shiboken
 
 from core.models import ContextualError
 
@@ -58,8 +68,30 @@ class Worker(QRunnable):
         self.exclusive_key = exclusive_key
         self.owner_token = owner_token
         self.manager = manager
-        self.signals = WorkerSignals(exclusive_key=exclusive_key)
+        signals_parent: QObject | None = None
+        if manager is not None and QThread.currentThread() == manager.thread():
+            signals_parent = manager
+        self.signals = WorkerSignals(exclusive_key=exclusive_key, parent=signals_parent)
+        if manager is not None and signals_parent is None:
+            self.signals.moveToThread(manager.thread())
         self.setAutoDelete(True)
+
+    def _wrap_with_context(self, err: Exception) -> Exception:
+        if self.context is None:
+            return err
+        if isinstance(err, ContextualError):
+            mode_key = (
+                err.mode_key if err.mode_key is not None else self.context.mode_key
+            )
+            seq = err.seq if err.seq is not None else self.context.seq
+            if mode_key != err.mode_key or seq != err.seq:
+                return ContextualError(err.cause, mode_key=mode_key, seq=seq)
+            return err
+        if getattr(err, "mode_key", None) is None:
+            return ContextualError(
+                err, mode_key=self.context.mode_key, seq=self.context.seq
+            )
+        return err
 
     @Slot()
     def run(self):
@@ -80,15 +112,7 @@ class Worker(QRunnable):
         except Exception as e:
             target_name = getattr(self.target, "__name__", repr(self.target))
             logger.exception(f"Exception in worker thread for target {target_name}")
-            err_to_emit: Exception = e
-            if (
-                self.context is not None
-                and not isinstance(e, ContextualError)
-                and getattr(e, "mode_key", None) is None
-            ):
-                err_to_emit = ContextualError(
-                    e, mode_key=self.context.mode_key, seq=self.context.seq
-                )
+            err_to_emit = self._wrap_with_context(e)
             try:
                 self.signals.error.emit(err_to_emit)
             except RuntimeError:
@@ -98,10 +122,12 @@ class Worker(QRunnable):
             logger.critical(
                 f"BaseException in worker thread for target {target_name}: {e}"
             )
+            critical_err = RuntimeError(
+                f"Worker critical error: {type(e).__name__}: {e}"
+            )
+            err_to_emit = self._wrap_with_context(critical_err)
             try:
-                self.signals.error.emit(
-                    RuntimeError(f"Worker critical error: {type(e).__name__}: {e}")
-                )
+                self.signals.error.emit(err_to_emit)
             except RuntimeError:
                 pass
             raise
@@ -122,7 +148,7 @@ class WorkerManager(QObject):
 
     def __init__(self, parent: QObject | None = None, max_threads: int = 4):
         super().__init__(parent)
-        self._pool = QThreadPool()
+        self._pool = QThreadPool(self)
         self._pool.setMaxThreadCount(max_threads)
         self._shutdown_event = threading.Event()
         # Keep a strong reference to each WorkerSignals until its task ends,
@@ -137,6 +163,7 @@ class WorkerManager(QObject):
         self._key_owners: dict[str, int] = {}
         self._next_key_token: int = 0
         self._keys_lock = threading.Lock()
+        self._state_lock = threading.RLock()
         self._is_shutting_down = False
         self._shutdown_budget_ms = 5000
         logger.info(f"WorkerManager initialized with a pool of {max_threads} threads.")
@@ -171,7 +198,62 @@ class WorkerManager(QObject):
     ) -> bool:
         """Queues a task on the pool. Callbacks fire on the GUI thread.
         Returns True if started, False if refused."""
-        if self._is_shutting_down:
+        refused = False
+        with self._state_lock:
+            if self._is_shutting_down:
+                refused = True
+            else:
+                pass_prog = pass_progress or (on_progress is not None)
+                worker = Worker(
+                    target,
+                    *args,
+                    context=context,
+                    pass_progress=pass_prog,
+                    pass_cancel_event=pass_cancel_event,
+                    cancel_event=cancel_event,
+                    cleanup_callback=cleanup_callback,
+                    exclusive_key=exclusive_key,
+                    owner_token=owner_token,
+                    manager=self,
+                    **kwargs,
+                )
+                signals = worker.signals
+
+                with self._signals_lock:
+                    self._active_signals.add(signals)
+
+                conn = Qt.ConnectionType.QueuedConnection
+                signals.finished.connect(self._on_worker_finished, conn)
+                signals.error.connect(self._on_worker_error, conn)
+
+                if on_finished:
+                    signals.finished.connect(on_finished, conn)
+                if on_error:
+                    signals.error.connect(on_error, conn)
+                if on_progress:
+                    signals.progress.connect(on_progress, conn)
+
+                try:
+                    self._pool.start(worker)
+                    return True
+                except Exception:
+                    with self._signals_lock:
+                        self._active_signals.discard(signals)
+                    self._retire_signal_object(signals)
+                    if exclusive_key is not None:
+                        self._release_exclusive_key(
+                            exclusive_key, owner_token=owner_token
+                        )
+                    if cleanup_callback:
+                        try:
+                            cleanup_callback()
+                        except Exception as cb_err:
+                            logger.debug(
+                                f"Error in failed start cleanup_callback: {cb_err}"
+                            )
+                    raise
+
+        if refused:
             logger.warning("WorkerManager is shutting down; refusing new task.")
             if exclusive_key is not None:
                 self._release_exclusive_key(exclusive_key, owner_token=owner_token)
@@ -180,47 +262,7 @@ class WorkerManager(QObject):
                     cleanup_callback()
                 except Exception as e:
                     logger.debug(f"Error in refused task cleanup_callback: {e}")
-            return False
-
-        pass_prog = pass_progress or (on_progress is not None)
-        worker = Worker(
-            target,
-            *args,
-            context=context,
-            pass_progress=pass_prog,
-            pass_cancel_event=pass_cancel_event,
-            cancel_event=cancel_event,
-            cleanup_callback=cleanup_callback,
-            exclusive_key=exclusive_key,
-            owner_token=owner_token,
-            manager=self,
-            **kwargs,
-        )
-        signals = worker.signals
-
-        with self._signals_lock:
-            self._active_signals.add(signals)
-
-        conn = Qt.ConnectionType.QueuedConnection
-        if on_finished:
-            signals.finished.connect(on_finished, conn)
-        if on_error:
-            signals.error.connect(on_error, conn)
-        if on_progress:
-            signals.progress.connect(on_progress, conn)
-
-        signals.finished.connect(self._on_worker_finished, conn)
-        signals.error.connect(self._on_worker_error, conn)
-
-        try:
-            self._pool.start(worker)
-        except Exception:
-            with self._signals_lock:
-                self._active_signals.discard(signals)
-            if exclusive_key is not None:
-                self._release_exclusive_key(exclusive_key, owner_token=owner_token)
-            raise
-        return True
+        return False
 
     def run_exclusive(
         self,
@@ -238,35 +280,36 @@ class WorkerManager(QObject):
     ) -> bool:
         """Like run_task, but refuses to start if a task with the same key is
         still running. Returns True if started, False if skipped."""
-        if self._is_shutting_down:
-            logger.warning(
-                f"WorkerManager is shutting down; refusing exclusive task '{key}'."
-            )
-            return False
-
-        with self._keys_lock:
-            if key in self._active_keys:
-                logger.debug(f"Skipping exclusive task '{key}' — already running.")
+        with self._state_lock:
+            if self._is_shutting_down:
+                logger.warning(
+                    f"WorkerManager is shutting down; refusing exclusive task '{key}'."
+                )
                 return False
-            self._next_key_token += 1
-            owner_token = self._next_key_token
-            self._active_keys.add(key)
-            self._key_owners[key] = owner_token
 
-        return self.run_task(
-            target,
-            *args,
-            context=context,
-            pass_progress=pass_progress,
-            pass_cancel_event=pass_cancel_event,
-            cancel_event=cancel_event,
-            exclusive_key=key,
-            owner_token=owner_token,
-            on_finished=on_finished,
-            on_error=on_error,
-            on_progress=on_progress,
-            **kwargs,
-        )
+            with self._keys_lock:
+                if key in self._active_keys:
+                    logger.debug(f"Skipping exclusive task '{key}' — already running.")
+                    return False
+                self._next_key_token += 1
+                owner_token = self._next_key_token
+                self._active_keys.add(key)
+                self._key_owners[key] = owner_token
+
+            return self.run_task(
+                target,
+                *args,
+                context=context,
+                pass_progress=pass_progress,
+                pass_cancel_event=pass_cancel_event,
+                cancel_event=cancel_event,
+                exclusive_key=key,
+                owner_token=owner_token,
+                on_finished=on_finished,
+                on_error=on_error,
+                on_progress=on_progress,
+                **kwargs,
+            )
 
     @Slot(object)
     def _on_worker_finished(self, result: object) -> None:
@@ -280,15 +323,28 @@ class WorkerManager(QObject):
         if isinstance(sender, WorkerSignals):
             self._release_signals(sender)
 
-    def _release_signals(self, signals: WorkerSignals):
-        # Defer Python deallocation to the next event-loop tick so the C++
-        # WorkerSignals QObject is never deleted while QMetaCallEvent::placeMetaCall
-        # and QMetaSenderSwitcher are still on its C++ call stack.
+    def _retire_signal_object(self, signals: WorkerSignals) -> None:
+        if not (isinstance(signals, QObject) and Shiboken.isValid(signals)):
+            return
+        if (
+            signals.parent() is None
+            and signals.thread() == self.thread()
+            and QThread.currentThread() == self.thread()
+        ):
+            signals.setParent(self)
+        signals.deleteLater()
+
+    def _release_signals(self, signals: WorkerSignals) -> None:
+        # Parented WorkerSignals stay C++-owned by WorkerManager until Qt's
+        # DeferredDelete runs at the matching event loop level, so clearing
+        # _retired_signals inside nested modal loops never prematurely frees
+        # the C++ QObject while QMetaCallEvent/QMetaSenderSwitcher is active.
         with self._signals_lock:
             self._active_signals.discard(signals)
-            self._retired_signals.append(signals)
-        signals.deleteLater()
-        QTimer.singleShot(0, self._flush_retired_signals)
+            if signals not in self._retired_signals:
+                self._retired_signals.append(signals)
+        self._retire_signal_object(signals)
+        QTimer.singleShot(0, self, self._flush_retired_signals)
 
     @Slot()
     def _flush_retired_signals(self) -> None:
@@ -300,17 +356,32 @@ class WorkerManager(QObject):
             self._active_keys.clear()
             self._key_owners.clear()
         with self._signals_lock:
+            signals_to_retire = list(self._active_signals) + list(self._retired_signals)
             self._active_signals.clear()
             self._retired_signals.clear()
+        seen_ids: set[int] = set()
+        for sig in signals_to_retire:
+            sig_id = id(sig)
+            if sig_id in seen_ids:
+                continue
+            seen_ids.add(sig_id)
+            self._retire_signal_object(sig)
 
     def cleanup(self, timeout_ms: int = 5000) -> bool:
         """Waits for running tasks to finish when the application exits."""
         self._shutdown_event.set()
-        if self._is_shutting_down:
+        with self._state_lock:
+            already_shutting_down = self._is_shutting_down
+            if not already_shutting_down:
+                self._is_shutting_down = True
+                self._shutdown_budget_ms = timeout_ms
+            budget_ms = self._shutdown_budget_ms
+
+        if already_shutting_down:
             if self._pool.activeThreadCount() == 0:
                 self._clear_tracking_state()
                 return True
-            wait_time = max(timeout_ms, self._shutdown_budget_ms)
+            wait_time = max(timeout_ms, budget_ms)
             done = self._pool.waitForDone(wait_time)
             if done:
                 self._clear_tracking_state()
@@ -321,8 +392,6 @@ class WorkerManager(QObject):
                 )
             return done
 
-        self._is_shutting_down = True
-        self._shutdown_budget_ms = timeout_ms
         logger.info("--- YMU shutting down, waiting for background tasks... ---")
         self._pool.clear()
         done = self._pool.waitForDone(timeout_ms)

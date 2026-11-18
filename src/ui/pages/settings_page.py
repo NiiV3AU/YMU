@@ -1,5 +1,4 @@
-# settings_page.py - Backward compatibility facade re-exporting modular SettingsPage.
-from core import settings as settings_manager
+# settings_page.py - Compatibility facade re-exporting modular SettingsPage components.
 from ui.pages.settings import (
     AppearanceCard,
     InjectionCard,
@@ -9,18 +8,8 @@ from ui.pages.settings import (
     SettingsCard,
     SettingsPage,
 )
-from ui.pages.settings.lua_card import (
-    LUA_LIST_FRAME_OVERHEAD,
-    LUA_LIST_MAX_ROWS,
-    LUA_LIST_MIN_ROWS,
-    LUA_ROW_HEIGHT,
-)
 
 __all__ = [
-    "LUA_LIST_FRAME_OVERHEAD",
-    "LUA_LIST_MAX_ROWS",
-    "LUA_LIST_MIN_ROWS",
-    "LUA_ROW_HEIGHT",
     "AppearanceCard",
     "InjectionCard",
     "LuaManagerCard",
@@ -28,5 +17,4 @@ __all__ = [
     "PathsCard",
     "SettingsCard",
     "SettingsPage",
-    "settings_manager",
 ]

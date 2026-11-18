@@ -1,8 +1,9 @@
 # appearance_card.py - Theme selection, language options, and translation updates card.
-import os
+from __future__ import annotations
+
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QSize, Qt, QTimer, Slot
+from PySide6.QtCore import QSignalBlocker, QSize, Qt, QTimer, Slot
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QButtonGroup,
@@ -11,10 +12,9 @@ from PySide6.QtWidgets import (
     QLabel,
     QListView,
     QVBoxLayout,
-    QWidget,
 )
 
-from core.paths import resource_path
+from core.paths import icon
 from ui.pages.settings.base_card import SettingsCard
 from ui.styles.tokens import DARK_PALETTE, LIGHT_PALETTE
 from ui.utils import adjust_combobox_to_contents, restart_application
@@ -23,11 +23,19 @@ from ui.widgets.buttons import AnimatedButton, StatefulButton
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from PySide6.QtGui import QHideEvent
+    from PySide6.QtWidgets import (
+        QWidget,
+    )
+
     from core.menu_modes import MenuMode
     from core.worker_manager import WorkerManager
     from ui.app_bus import AppBus
     from ui.i18n.localization_manager import LocalizationManager
     from ui.styles.theme_manager import ThemeManager
+
+_THEME_DARK_ID = 0
+_THEME_LIGHT_ID = 1
 
 
 class AppearanceCard(SettingsCard):
@@ -35,13 +43,13 @@ class AppearanceCard(SettingsCard):
 
     def __init__(
         self,
-        theme_manager: "ThemeManager",
-        worker_manager: "WorkerManager",
-        loc_manager: "LocalizationManager",
-        get_mode: "Callable[[], MenuMode]",
-        app_bus: "AppBus | None" = None,
+        theme_manager: ThemeManager,
+        worker_manager: WorkerManager,
+        loc_manager: LocalizationManager,
+        get_mode: Callable[[], MenuMode],
+        app_bus: AppBus | None = None,
         parent: QWidget | None = None,
-    ):
+    ) -> None:
         super().__init__(
             theme_manager=theme_manager,
             worker_manager=worker_manager,
@@ -62,7 +70,7 @@ class AppearanceCard(SettingsCard):
         self.btn_dark_theme = StatefulButton(
             f"  {self.loc_manager.tr('Settings.Theme.Dark', 'Dark')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(os.path.join("assets", "icons", "moon.svg")),
+            icon_path=icon("moon.svg"),
             color_normal=(DARK_PALETTE.text_muted, LIGHT_PALETTE.text_muted),
             color_hover=(DARK_PALETTE.text_primary, LIGHT_PALETTE.text_primary),
             color_checked=(DARK_PALETTE.bg_primary, LIGHT_PALETTE.bg_card),
@@ -73,7 +81,7 @@ class AppearanceCard(SettingsCard):
         self.btn_light_theme = StatefulButton(
             f"  {self.loc_manager.tr('Settings.Theme.Light', 'Light')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(os.path.join("assets", "icons", "sun.svg")),
+            icon_path=icon("sun.svg"),
             color_normal=(DARK_PALETTE.text_muted, LIGHT_PALETTE.text_muted),
             color_hover=(DARK_PALETTE.text_primary, LIGHT_PALETTE.text_primary),
             color_checked=(DARK_PALETTE.bg_primary, LIGHT_PALETTE.bg_card),
@@ -81,17 +89,11 @@ class AppearanceCard(SettingsCard):
         self.btn_light_theme.setObjectName("ThemeButton")
         self.btn_light_theme.setCheckable(True)
 
-        self.theme_group.addButton(self.btn_dark_theme)
-        self.theme_group.addButton(self.btn_light_theme)
+        self.theme_group.addButton(self.btn_dark_theme, _THEME_DARK_ID)
+        self.theme_group.addButton(self.btn_light_theme, _THEME_LIGHT_ID)
+        self._sync_theme_buttons()
 
-        if self.theme_manager.current_theme == "light":
-            self.btn_light_theme.setChecked(True)
-        else:
-            self.btn_dark_theme.setChecked(True)
-
-        self.theme_group.buttonClicked.connect(self._on_theme_button_clicked)
-        self.btn_dark_theme.clicked.connect(self._apply_dark_theme)
-        self.btn_light_theme.clicked.connect(self._apply_light_theme)
+        self.theme_group.idClicked.connect(self._on_theme_id_clicked)
 
         theme_button_layout.addWidget(self.btn_dark_theme)
         theme_button_layout.addWidget(self.btn_light_theme)
@@ -114,11 +116,13 @@ class AppearanceCard(SettingsCard):
             )
         )
 
-        available_locales = self.loc_manager.get_available_locales()
-        for code in available_locales:
+        self._saved_locale = str(
+            self.loc_manager.config.get_locale() or self.loc_manager.active_locale
+        )
+        for code in self.loc_manager.get_available_locales():
             display_name = self.loc_manager.get_language_name(code)
             self.lang_combo.addItem(display_name, code)
-            if code == self.loc_manager.active_locale:
+            if code == self._saved_locale:
                 self.lang_combo.setCurrentIndex(self.lang_combo.count() - 1)
 
         adjust_combobox_to_contents(self.lang_combo, min_width=160)
@@ -131,9 +135,7 @@ class AppearanceCard(SettingsCard):
         self.btn_update_lang = AnimatedButton(
             "",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(
-                os.path.join("assets", "icons", "cloud-download.svg")
-            ),
+            icon_path=icon("cloud-download.svg"),
             color_normal=(DARK_PALETTE.text_muted, LIGHT_PALETTE.text_muted),
             color_hover=(DARK_PALETTE.text_primary, LIGHT_PALETTE.text_primary),
         )
@@ -169,23 +171,27 @@ class AppearanceCard(SettingsCard):
             self.lang_combo,
         ]
 
-    @Slot()
-    def _on_theme_button_clicked(self) -> None:
-        QTimer.singleShot(0, self._update_theme_buttons_icons)
+    def _sync_theme_buttons(self) -> None:
+        is_light = str(self.theme_manager.current_theme).lower() == "light"
+        with (
+            QSignalBlocker(self.btn_dark_theme),
+            QSignalBlocker(self.btn_light_theme),
+        ):
+            self.btn_light_theme.setChecked(is_light)
+            self.btn_dark_theme.setChecked(not is_light)
+
+    @Slot(int)
+    def _on_theme_id_clicked(self, button_id: int) -> None:
+        target = "light" if button_id == _THEME_LIGHT_ID else "dark"
+        if not self.theme_manager.apply_theme(target):
+            self._sync_theme_buttons()
+        QTimer.singleShot(0, self, self._update_theme_buttons_icons)
 
     @Slot()
     def _update_theme_buttons_icons(self) -> None:
         for b in self.theme_group.buttons():
             if isinstance(b, StatefulButton):
                 b.updateIcon()
-
-    @Slot()
-    def _apply_dark_theme(self) -> None:
-        self.theme_manager.apply_theme("dark")
-
-    @Slot()
-    def _apply_light_theme(self) -> None:
-        self.theme_manager.apply_theme("light")
 
     @Slot()
     def _on_fetch_lang_clicked(self) -> None:
@@ -224,27 +230,57 @@ class AppearanceCard(SettingsCard):
                 self.loc_manager.tr("Common.Error", "Error"), message, icon_type="error"
             )
 
-    @Slot()
-    def _on_language_index_changed(self) -> None:
+    @Slot(int)
+    def _on_language_index_changed(self, _index: int) -> None:
         self._lang_debounce_timer.start()
 
+    def flush_pending_language_change(self, *, notify: bool = True) -> None:
+        """Commits any queued language selection immediately if the debounce timer is running."""
+        if self._lang_debounce_timer.isActive():
+            self._lang_debounce_timer.stop()
+            self._commit_language_change(notify=notify)
+
+    def hideEvent(self, event: QHideEvent) -> None:
+        self.flush_pending_language_change(notify=True)
+        super().hideEvent(event)
+
     @Slot()
-    def _commit_language_change(self) -> None:
+    def _commit_language_change(self, *, notify: bool = True) -> None:
         index = self.lang_combo.currentIndex()
         if index < 0:
             return
-        new_locale_code = self.lang_combo.itemData(index)
-        if new_locale_code == self.loc_manager.active_locale:
+        new_locale_code = str(self.lang_combo.itemData(index) or "")
+        if not new_locale_code or new_locale_code == self._saved_locale:
             return
 
-        self.loc_manager.set_locale(new_locale_code)
+        # Persist target locale for the next startup without half-flipping live RTL direction
+        # while UI text remains in the startup language.
+        if not self.loc_manager.config.set("locale", new_locale_code):
+            prev_idx = self.lang_combo.findData(self._saved_locale)
+            if prev_idx >= 0:
+                with QSignalBlocker(self.lang_combo):
+                    self.lang_combo.setCurrentIndex(prev_idx)
+            if notify:
+                self.notify(
+                    self.loc_manager.tr("Common.Error", "Error"),
+                    self.loc_manager.tr(
+                        "Settings.Notify.SettingWriteFailed",
+                        "Failed to save setting to settings.json.",
+                    ),
+                    icon_type="error",
+                )
+            return
+
+        self._saved_locale = new_locale_code
+        if not notify:
+            return
+
         msg = self.loc_manager.tr(
             "Settings.Notify.RestartRequired",
             "Please restart YMU to apply the new language.",
         )
         title = self.loc_manager.tr("Settings.Notify.LangTitle", "Language Changed")
         action = self.loc_manager.tr("Common.Restart", "Restart Now")
-
         self.notify(
             title,
             msg,

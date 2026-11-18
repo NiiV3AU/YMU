@@ -1,4 +1,6 @@
 # animated_stacked_widget.py - Smooth animated transitions for stacked widgets.
+from typing import TYPE_CHECKING, cast
+
 from PySide6.QtCore import (
     QEasingCurve,
     QParallelAnimationGroup,
@@ -9,6 +11,12 @@ from PySide6.QtCore import (
     Slot,
 )
 from PySide6.QtWidgets import QStackedWidget, QWidget
+from shiboken6 import Shiboken
+
+from ui import utils as ui_utils
+
+if TYPE_CHECKING:
+    from typing import Any
 
 
 class AnimatedStackedWidget(QStackedWidget):
@@ -45,8 +53,8 @@ class AnimatedStackedWidget(QStackedWidget):
         self._anim_group.addAnimation(self._anim_next)
 
         self._is_animating = False
-        self._prev_index = -1
-        self._next_index = -1
+        self._prev_widget: QWidget | None = None
+        self._next_widget: QWidget | None = None
 
     @property
     def duration(self) -> int:
@@ -75,6 +83,22 @@ class AnimatedStackedWidget(QStackedWidget):
     def is_animating(self) -> bool:
         return self._is_animating
 
+    def _compute_slide_positions(
+        self, curr_idx: int, next_idx: int
+    ) -> tuple[QPoint, QPoint]:
+        width = self.width()
+        height = self.height()
+        if self._orientation == Qt.Orientation.Vertical:
+            offset_y = height if next_idx > curr_idx else -height
+            return QPoint(0, offset_y), QPoint(0, -offset_y)
+        is_rtl = self.isRightToLeft()
+        offset_x = (
+            -width
+            if (next_idx > curr_idx and is_rtl) or (next_idx < curr_idx and not is_rtl)
+            else width
+        )
+        return QPoint(offset_x, 0), QPoint(-offset_x, 0)
+
     @Slot(QWidget)
     def setCurrentWidget(self, widget: QWidget):
         """Switches to the given widget, animating if visible."""
@@ -84,7 +108,7 @@ class AnimatedStackedWidget(QStackedWidget):
 
     @Slot(int)
     def setCurrentIndex(self, index: int):
-        """Switches to the page at index, animating if the widget is visible."""
+        """Switches to the page at index, animating if visible and motion is allowed."""
         if index < 0 or index >= self.count():
             return
 
@@ -96,40 +120,33 @@ class AnimatedStackedWidget(QStackedWidget):
         if index == self.currentIndex():
             return
 
-        # Instant switch when hidden, during initial load, or when only 1 child exists
-        if not self.isVisible() or self.count() <= 1:
+        # Instant switch when hidden, reduced motion, initial load, or single child
+        if (
+            not self.isVisible()
+            or self.count() <= 1
+            or ui_utils.prefers_reduced_motion()
+        ):
             super().setCurrentIndex(index)
             return
 
         curr_idx = self.currentIndex()
         w_curr = self.currentWidget()
         w_next = self.widget(index)
-        if not w_curr or not w_next:
+        if (
+            w_curr is None
+            or w_next is None
+            or not Shiboken.isValid(w_curr)
+            or not Shiboken.isValid(w_next)
+        ):
             super().setCurrentIndex(index)
             return
 
-        self._prev_index = curr_idx
-        self._next_index = index
+        self._prev_widget = w_curr
+        self._next_widget = w_next
         self._is_animating = True
 
-        width = self.width()
-        height = self.height()
-
-        w_next.setGeometry(0, 0, width, height)
-
-        if self._orientation == Qt.Orientation.Vertical:
-            offset_y = height if index > curr_idx else -height
-            start_pos_next = QPoint(0, offset_y)
-            end_pos_curr = QPoint(0, -offset_y)
-        else:
-            is_rtl = self.isRightToLeft()
-            offset_x = (
-                -width
-                if (index > curr_idx and is_rtl) or (index < curr_idx and not is_rtl)
-                else width
-            )
-            start_pos_next = QPoint(offset_x, 0)
-            end_pos_curr = QPoint(-offset_x, 0)
+        w_next.setGeometry(0, 0, self.width(), self.height())
+        start_pos_next, end_pos_curr = self._compute_slide_positions(curr_idx, index)
 
         w_next.move(start_pos_next)
         w_next.show()
@@ -156,21 +173,31 @@ class AnimatedStackedWidget(QStackedWidget):
         self.animationFinished.emit(self.currentIndex())
 
     def _cleanup_transition(self):
-        if self._next_index != -1:
-            target_idx = self._next_index
-            self._next_index = -1
-            super().setCurrentIndex(target_idx)
+        next_widget = self._next_widget
+        prev_widget = self._prev_widget
+        self._next_widget = None
+        self._prev_widget = None
 
-            if self._prev_index != -1:
-                prev_widget = self.widget(self._prev_index)
-                if prev_widget and prev_widget != self.currentWidget():
-                    prev_widget.hide()
-                    prev_widget.move(0, 0)
-                self._prev_index = -1
+        # PySide6 stubs omit Optional on setTargetObject even though Qt accepts nullptr.
+        self._anim_curr.setTargetObject(cast("Any", None))
+        self._anim_next.setTargetObject(cast("Any", None))
 
-            curr_widget = self.currentWidget()
-            if curr_widget:
-                curr_widget.setGeometry(self.rect())
+        if next_widget is not None and Shiboken.isValid(next_widget):
+            target_idx = self.indexOf(next_widget)
+            if target_idx != -1:
+                super().setCurrentIndex(target_idx)
+
+        if (
+            prev_widget is not None
+            and Shiboken.isValid(prev_widget)
+            and prev_widget is not self.currentWidget()
+        ):
+            prev_widget.hide()
+            prev_widget.move(0, 0)
+
+        curr_widget = self.currentWidget()
+        if curr_widget is not None and Shiboken.isValid(curr_widget):
+            curr_widget.setGeometry(self.rect())
 
         self._is_animating = False
 
@@ -178,5 +205,29 @@ class AnimatedStackedWidget(QStackedWidget):
         super().resizeEvent(event)
         if not self._is_animating:
             curr = self.currentWidget()
-            if curr:
+            if curr is not None and Shiboken.isValid(curr):
                 curr.setGeometry(self.rect())
+            return
+
+        prev_w = self._prev_widget
+        next_w = self._next_widget
+        if (
+            prev_w is None
+            or next_w is None
+            or not Shiboken.isValid(prev_w)
+            or not Shiboken.isValid(next_w)
+        ):
+            self._anim_group.stop()
+            self._cleanup_transition()
+            return
+
+        prev_w.resize(self.size())
+        next_w.resize(self.size())
+        prev_idx = self.indexOf(prev_w)
+        next_idx = self.indexOf(next_w)
+        if prev_idx != -1 and next_idx != -1:
+            start_pos_next, end_pos_curr = self._compute_slide_positions(
+                prev_idx, next_idx
+            )
+            self._anim_curr.setEndValue(end_pos_curr)
+            self._anim_next.setStartValue(start_pos_next)

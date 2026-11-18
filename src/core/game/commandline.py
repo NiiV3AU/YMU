@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import uuid
 from collections.abc import Callable, Sequence
 from ctypes import wintypes
 from dataclasses import dataclass
@@ -41,34 +42,37 @@ class _ElevationTask:
     encoding: str = "utf-8"
 
 
+_NOBATTLEYE_RE = re.compile(r"(?i)(?:^|\s)-nobattleye(?:\s|$)")
+
+
+def _detect_encoding_from_bytes(raw: bytes) -> str:
+    """Detects UTF-16 BOM from leading file bytes, defaulting to utf-8-sig."""
+    if raw.startswith(b"\xfe\xff"):
+        return "utf-16-be"
+    if raw.startswith(b"\xff\xfe"):
+        return "utf-16"
+    return "utf-8-sig"
+
+
 def _detect_encoding(path: str) -> str:
     """Detects if file uses UTF-16 BOM, otherwise defaults to utf-8-sig."""
     try:
         with open(path, "rb") as f:
-            raw = f.read(2)
-            if raw == b"\xfe\xff":
-                return "utf-16-be"
-            if raw == b"\xff\xfe":
-                return "utf-16"
+            return _detect_encoding_from_bytes(f.read(2))
     except OSError:
         pass
     return "utf-8-sig"
 
 
-def _read_commandline_text(
-    path: str, encoding: str, *, newline: str | None = None
-) -> str:
-    """Read commandline.txt and strip a UTF-16 BE BOM that Python leaves intact."""
-    with open(
-        path,
-        encoding=encoding,
-        errors="surrogateescape",
-        newline=newline,
-    ) as f:
-        content = f.read()
-    if encoding == "utf-16-be":
-        return content.lstrip("\ufeff")
-    return content
+def _read_commandline_once(path: str) -> tuple[str, str]:
+    """Read commandline.txt in a single open and return (detected_encoding, text)."""
+    with open(path, "rb") as f:
+        raw = f.read()
+    enc = _detect_encoding_from_bytes(raw)
+    content = raw.decode(enc, errors="surrogateescape")
+    if enc == "utf-16-be":
+        content = content.lstrip("\ufeff")
+    return enc, content
 
 
 def _format_commandline_for_write(content: str, write_enc: str) -> str:
@@ -106,10 +110,9 @@ def is_nobattleye_enabled(gta_dir: str | None) -> bool:
     with _commandline_lock:
         if not os.path.isfile(path):
             return False
-        enc = _detect_encoding(path)
         try:
-            content = _read_commandline_text(path, enc)
-            return bool(re.search(r"(?i)(?:^|\s)-nobattleye(?:\s|$)", content))
+            _, content = _read_commandline_once(path)
+            return bool(_NOBATTLEYE_RE.search(content))
         except OSError:
             return False
 
@@ -170,21 +173,31 @@ def _execute_elevated_write_cli(source: str, target: str) -> int:
     ):
         return 2
 
-    tmp_dst = f"{target_path}.ymu.tmp"
+    tmp_dst: str | None = None
     try:
-        with open(source_path, "rb") as src_f, open(tmp_dst, "wb") as dst_f:
+        target_dir = os.path.dirname(target_path)
+        with (
+            open(source_path, "rb") as src_f,
+            tempfile.NamedTemporaryFile(
+                mode="wb",
+                dir=target_dir,
+                prefix=f".{_COMMANDLINE_FILENAME}.",
+                suffix=".ymu.tmp",
+                delete=False,
+            ) as dst_f,
+        ):
+            tmp_dst = dst_f.name
             shutil.copyfileobj(src_f, dst_f)
             dst_f.flush()
             os.fsync(dst_f.fileno())
         os.replace(tmp_dst, target_path)
+        tmp_dst = None
         return 0
     except OSError:
-        if os.path.isfile(tmp_dst):
-            try:
-                os.remove(tmp_dst)
-            except OSError:
-                pass
         return 1
+    finally:
+        if tmp_dst is not None:
+            _cleanup_temp_file(tmp_dst)
 
 
 def _execute_elevated_delete_cli(target: str) -> int:
@@ -339,7 +352,7 @@ def _cleanup_temp_file(temp_path: str) -> None:
 
 
 def _write_temp_and_replace(path: str, content: str, encoding: str) -> None:
-    temp_path = f"{path}.tmp"
+    temp_path = f"{path}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
     try:
         with open(
             temp_path,
@@ -358,26 +371,28 @@ def _write_temp_and_replace(path: str, content: str, encoding: str) -> None:
 
 
 def _apply_nobattleye_direct(
-    gta_dir: str, path: str, *, enable: bool
+    path: str, *, enable: bool
 ) -> tuple[bool, _ElevationTask | None]:
     """Attempt in-process commandline.txt update under lock.
 
     Returns `(done_result, None)` when resolved directly, or
     `(False, _ElevationTask)` when PermissionError requires UAC outside the lock.
     """
-    enc = _detect_encoding(path) if os.path.isfile(path) else "utf-8"
+    file_exists = os.path.isfile(path)
+    existing = ""
+    enc = "utf-8-sig"
+    if file_exists:
+        try:
+            enc, existing = _read_commandline_once(path)
+        except OSError as e:
+            logger.error(f"Could not read commandline.txt: {e}")
+            return (False, None)
+
     write_enc = enc if enc in ("utf-16", "utf-16-be") else "utf-8"
 
     if enable:
-        if is_nobattleye_enabled(gta_dir):
+        if file_exists and _NOBATTLEYE_RE.search(existing):
             return (True, None)
-        existing = ""
-        if os.path.isfile(path):
-            try:
-                existing = _read_commandline_text(path, enc, newline="")
-            except OSError as e:
-                logger.error(f"Could not read existing commandline.txt: {e}")
-                return (False, None)
 
         newline = "\r\n" if "\r\n" in existing else "\n"
         new_content = existing
@@ -399,15 +414,10 @@ def _apply_nobattleye_direct(
             logger.error(f"Could not write to commandline.txt: {e}")
             return (False, None)
 
-    if not os.path.isfile(path):
+    if not file_exists:
         return (True, None)
-    try:
-        content = _read_commandline_text(path, enc, newline="")
-    except OSError as e:
-        logger.error(f"Could not read commandline.txt: {e}")
-        return (False, None)
 
-    cleaned_content = _remove_nobattleye_token(content)
+    cleaned_content = _remove_nobattleye_token(existing)
     payload = (
         _format_commandline_for_write(cleaned_content, write_enc)
         if cleaned_content
@@ -462,9 +472,7 @@ def set_nobattleye_enabled(
     )
 
     with _commandline_lock:
-        direct_ok, elevation_task = _apply_nobattleye_direct(
-            gta_dir, path, enable=enable
-        )
+        direct_ok, elevation_task = _apply_nobattleye_direct(path, enable=enable)
 
     if elevation_task is None:
         return direct_ok

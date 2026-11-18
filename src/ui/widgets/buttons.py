@@ -6,6 +6,7 @@ from PySide6.QtCore import (
     QEasingCurve,
     QEvent,
     QPropertyAnimation,
+    QRect,
     QRectF,
     Qt,
     Signal,
@@ -19,10 +20,13 @@ from PySide6.QtGui import (
     QLinearGradient,
     QPainter,
     QPainterPath,
+    QPainterStateGuard,
     QPixmap,
 )
 from PySide6.QtWidgets import QPushButton
 
+from ui import utils as ui_utils
+from ui.styles.tokens import RADIUS_MD, get_theme_palette
 from ui.utils import create_colored_icon
 
 if TYPE_CHECKING:
@@ -156,11 +160,20 @@ class AnimatedButton(StatefulButton):
     _progress_changed = Signal(float)
 
     def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
         self._progress = 0.0
         self._offset = -0.5
         self._is_animating = False
-        self._shimmer_base_color = QColor(255, 255, 255)
+        self._clip_rect = QRect()
+        self._clip_path = QPainterPath()
+        self._clip_path.setCachingEnabled(True)
+        self._progress_fill_color = QColor()
+        self._shimmer_transparent = QColor()
+        self._shimmer_edge = QColor()
+        self._shimmer_center = QColor()
+
+        super().__init__(*args, **kwargs)
+        self._apply_paint_palette(self.theme_manager.current_theme)
+        self._rebuild_clip_path()
 
         self.progress_animation = QPropertyAnimation(self, b"progress", self)
         self.progress_animation.setDuration(200)
@@ -169,63 +182,78 @@ class AnimatedButton(StatefulButton):
         self._shimmer_animation = QPropertyAnimation(self, b"offset", self)
         self._shimmer_animation.finished.connect(self.stop_animation)
 
+    def _apply_paint_palette(self, theme: str) -> None:
+        pal = get_theme_palette(theme)
+        fill = QColor(pal.accent)
+        fill.setAlphaF(0.3)
+        self._progress_fill_color = fill
+
+        base_color = QColor(0, 0, 0) if theme == "light" else QColor(255, 255, 255)
+        self._shimmer_transparent = QColor(base_color)
+        self._shimmer_transparent.setAlpha(0)
+        self._shimmer_edge = QColor(base_color)
+        self._shimmer_edge.setAlpha(pal.shimmer_edge_alpha)
+        self._shimmer_center = QColor(base_color)
+        self._shimmer_center.setAlpha(pal.shimmer_center_alpha)
+
+    def _rebuild_clip_path(self) -> None:
+        rect = self.rect()
+        path = QPainterPath()
+        path.setCachingEnabled(True)
+        radius = float(RADIUS_MD)
+        path.addRoundedRect(QRectF(rect), radius, radius)
+        self._clip_path = path
+        self._clip_rect = rect
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._rebuild_clip_path()
+
     @Slot(str)
     def updateThemeColors(self, theme: str):
-        """Sets the appropriate shimmer color based on the current theme."""
-        if theme == "light":
-            self._shimmer_base_color = QColor(0, 0, 0)
-        else:
-            self._shimmer_base_color = QColor(255, 255, 255)
-
+        """Sets the appropriate shimmer and progress colors based on the current theme."""
+        self._apply_paint_palette(theme)
         super().updateThemeColors(theme)
+        self.update()
 
     def paintEvent(self, event):
         super().paintEvent(event)
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        if self._progress <= 0.0 and not self._is_animating:
+            return
+        if self._clip_rect != self.rect():
+            self._rebuild_clip_path()
 
-        path = QPainterPath()
-        radius = 8 if not self.text() else 10
-        path.addRoundedRect(self.rect(), radius, radius)
-        painter.setClipPath(path)
+        with QPainter(self) as painter:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            painter.setClipPath(self._clip_path)
 
-        if self._progress > 0:
-            fill_color = QColor("#28A745")
-            fill_color.setAlphaF(0.3)
-            fill_width = self.width() * self._progress
-            fill_x = float(self.width() - fill_width) if self.isRightToLeft() else 0.0
-            fill_rect = QRectF(fill_x, 0.0, fill_width, float(self.height()))
-            painter.setBrush(fill_color)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawRect(fill_rect)
+            if self._progress > 0.0:
+                fill_width = self.width() * self._progress
+                fill_x = (
+                    float(self.width() - fill_width) if self.isRightToLeft() else 0.0
+                )
+                fill_rect = QRectF(fill_x, 0.0, fill_width, float(self.height()))
+                painter.setBrush(self._progress_fill_color)
+                painter.setPen(Qt.PenStyle.NoPen)
+                painter.drawRect(fill_rect)
 
-        if self._is_animating:
-            painter.save()
-            shimmer_width = self.width()
-            x_pos = self.width() * self._offset - (shimmer_width / 2)
-            shimmer_rect = QRectF(x_pos, 0, shimmer_width, self.height())
-            gradient = QLinearGradient(shimmer_rect.topLeft(), shimmer_rect.topRight())
-            base_color = self._shimmer_base_color
-            c_transparent = QColor(base_color)
-            c_transparent.setAlpha(0)
-            c_edge_glow = QColor(base_color)
-            c_edge_glow.setAlpha(
-                30 if self.theme_manager.current_theme == "light" else 25
-            )
-            c_center_glow = QColor(base_color)
-            c_center_glow.setAlpha(
-                60 if self.theme_manager.current_theme == "light" else 50
-            )
-            gradient.setColorAt(0.0, c_transparent)
-            gradient.setColorAt(0.33, c_edge_glow)
-            gradient.setColorAt(0.5, c_center_glow)
-            gradient.setColorAt(0.66, c_edge_glow)
-            gradient.setColorAt(1.0, c_transparent)
-            painter.shear(-0.2, 0)
-            painter.setBrush(gradient)
-            painter.setPen(Qt.PenStyle.NoPen)
-            painter.drawRect(shimmer_rect)
-            painter.restore()
+            if self._is_animating:
+                with QPainterStateGuard(painter):
+                    shimmer_width = self.width()
+                    x_pos = self.width() * self._offset - (shimmer_width / 2)
+                    shimmer_rect = QRectF(x_pos, 0, shimmer_width, self.height())
+                    gradient = QLinearGradient(
+                        shimmer_rect.topLeft(), shimmer_rect.topRight()
+                    )
+                    gradient.setColorAt(0.0, self._shimmer_transparent)
+                    gradient.setColorAt(0.33, self._shimmer_edge)
+                    gradient.setColorAt(0.5, self._shimmer_center)
+                    gradient.setColorAt(0.66, self._shimmer_edge)
+                    gradient.setColorAt(1.0, self._shimmer_transparent)
+                    painter.shear(-0.2, 0)
+                    painter.setBrush(gradient)
+                    painter.setPen(Qt.PenStyle.NoPen)
+                    painter.drawRect(shimmer_rect)
 
     def _get_progress(self) -> float:
         return self._progress
@@ -233,18 +261,23 @@ class AnimatedButton(StatefulButton):
     def _set_progress(self, value: float):
         raw = float(value)
         clamped = max(0.0, min(1.0, raw / 100.0 if raw > 1.0 else raw))
-        self._progress = clamped
-        self._progress_changed.emit(clamped)
-        self.update()
+        if clamped != self._progress:
+            self._progress = clamped
+            self._progress_changed.emit(clamped)
+            self.update()
 
     progress = Property(float, _get_progress, _set_progress, notify=_progress_changed)
 
     def set_progress(self, value: float):
-        """Animates the progress bar to the target value."""
+        """Animates the progress bar to the target value (or snaps under reduced motion)."""
         raw = float(value)
         target = max(0.0, min(1.0, raw / 100.0 if raw > 1.0 else raw))
         if self.progress_animation.state() == QPropertyAnimation.State.Running:
             self.progress_animation.stop()
+
+        if ui_utils.prefers_reduced_motion():
+            self._set_progress(target)
+            return
 
         self.progress_animation.setStartValue(self.progress)
         self.progress_animation.setEndValue(target)
@@ -254,21 +287,25 @@ class AnimatedButton(StatefulButton):
         """Resets the progress bar instantly to 0."""
         if self.progress_animation.state() == QPropertyAnimation.State.Running:
             self.progress_animation.stop()
-        # Call the Property's setter directly (assigning to the Property
-        # descriptor confuses static type checkers).
         self._set_progress(0.0)
 
-    def _get_offset(self):
+    def _get_offset(self) -> float:
         return self._offset
 
-    def _set_offset(self, value):
-        self._offset = value
-        self._offset_changed.emit()
-        self.update()
+    def _set_offset(self, value: float):
+        val = float(value)
+        if val != self._offset:
+            self._offset = val
+            self._offset_changed.emit()
+            self.update()
 
     offset = Property(float, _get_offset, _set_offset, notify=_offset_changed)
 
     def start_animation(self, duration: int | None = None):
+        if ui_utils.prefers_reduced_motion():
+            self.stop_animation()
+            return
+
         if self._shimmer_animation.state() == QPropertyAnimation.State.Running:
             self._shimmer_animation.stop()
 

@@ -117,6 +117,10 @@ def _native_inject(pid: int, dll_path: str) -> None:
         return
 
     if status == _ymu_inject.STATUS_WIN32_ERROR:
+        if stage in ("WaitForSingleObject", "GetExitCodeThread"):
+            logger.warning(
+                f"Skipping remote memory release for PID {pid} because {stage} failed (err={win32_err})."
+            )
         raise _classify_win32_error(stage, win32_err)
 
     if status == _ymu_inject.STATUS_PARTIAL_WRITE:
@@ -172,8 +176,19 @@ def is_dll_loaded_in_process(
         return False
 
     target = os.path.basename(dll_name_or_path).lower()
-    start = time.time()
+    start = time.monotonic()
     can_query_modules = False
+
+    def _wait_poll_interval() -> bool:
+        if cancel_event is not None:
+            if cancel_event.wait(0.2):
+                logger.info(
+                    f"Module verification for PID {pid} cancelled cooperatively."
+                )
+                return False
+            return True
+        time.sleep(0.2)
+        return True
 
     while True:
         if cancel_event and cancel_event.is_set():
@@ -208,9 +223,10 @@ def is_dll_loaded_in_process(
                         f"OpenProcess for PID {pid} returned ERROR_ACCESS_DENIED; query rights restricted."
                     )
                 return None
-            if time.time() - start >= timeout:
+            if time.monotonic() - start >= timeout:
                 break
-            time.sleep(0.2)
+            if not _wait_poll_interval():
+                return False
             continue
 
         with WinHandle(h_proc):
@@ -235,7 +251,7 @@ def is_dll_loaded_in_process(
                             ctypes.byref(cb_needed),
                             LIST_MODULES_ALL,
                         ):
-                            if time.time() - start >= timeout:
+                            if time.monotonic() - start >= timeout:
                                 break
                             continue
 
@@ -255,9 +271,10 @@ def is_dll_loaded_in_process(
             except (OSError, IndexError) as e:
                 logger.debug(f"Could not inspect modules for PID {pid}: {e}")
 
-        if time.time() - start >= timeout:
+        if time.monotonic() - start >= timeout:
             break
-        time.sleep(0.2)
+        if not _wait_poll_interval():
+            return False
 
     if not can_query_modules:
         if not _check_pid(pid):

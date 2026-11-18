@@ -2,10 +2,12 @@
 import logging
 import os
 import subprocess
+import sys
 
-from PySide6.QtCore import QSize, Qt, Slot
+from PySide6.QtCore import QSize, Qt, QUrl, Slot
 from PySide6.QtGui import (
     QColor,
+    QDesktopServices,
     QFocusEvent,
     QGuiApplication,
     QIcon,
@@ -14,7 +16,8 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QLineEdit, QMenu, QWidget
 
-from core.paths import resource_path
+from core.paths import icon
+from ui.styles.tokens import get_theme_palette
 from ui.utils import create_colored_pixmap
 
 logger = logging.getLogger(__name__)
@@ -70,9 +73,14 @@ class PathLineEdit(QLineEdit):
         menu.deleteLater()
 
     def _menu_icon(self, name: str, icon_color: QColor) -> QIcon:
-        icon_path = resource_path(os.path.join("assets", "icons", name))
+        icon_path = icon(name)
         if os.path.exists(icon_path):
-            pm = create_colored_pixmap(icon_path, icon_color, QSize(16, 16))
+            pm = create_colored_pixmap(
+                icon_path,
+                icon_color,
+                QSize(16, 16),
+                dpr=self.devicePixelRatio(),
+            )
             return QIcon(pm)
         return QIcon()
 
@@ -88,10 +96,12 @@ class PathLineEdit(QLineEdit):
         else:
             menu.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
 
-        is_dark = (
-            self.theme_manager.current_theme == "dark" if self.theme_manager else True
+        theme = (
+            getattr(self.theme_manager, "current_theme", "dark")
+            if self.theme_manager
+            else "dark"
         )
-        icon_color = QColor("#E0E0E0" if is_dark else "#1A1D21")
+        icon_color = QColor(get_theme_palette(theme).text_primary)
 
         has_selection = self.hasSelectedText()
         is_read_only = self.isReadOnly()
@@ -102,7 +112,7 @@ class PathLineEdit(QLineEdit):
             self._menu_icon("scissors.svg", icon_color),
             self._tr("Context.Cut", "Cut"),
         )
-        act_cut.setShortcut(QKeySequence.StandardKey.Cut)
+        act_cut.setShortcuts(QKeySequence.StandardKey.Cut)
         act_cut.setEnabled(has_selection and not is_read_only)
         act_cut.triggered.connect(self.cut)
 
@@ -110,7 +120,7 @@ class PathLineEdit(QLineEdit):
             self._menu_icon("copy.svg", icon_color),
             self._tr("Context.Copy", "Copy"),
         )
-        act_copy.setShortcut(QKeySequence.StandardKey.Copy)
+        act_copy.setShortcuts(QKeySequence.StandardKey.Copy)
         act_copy.setEnabled(has_selection)
         act_copy.triggered.connect(self.copy)
 
@@ -118,7 +128,7 @@ class PathLineEdit(QLineEdit):
             self._menu_icon("clipboard-paste.svg", icon_color),
             self._tr("Context.Paste", "Paste"),
         )
-        act_paste.setShortcut(QKeySequence.StandardKey.Paste)
+        act_paste.setShortcuts(QKeySequence.StandardKey.Paste)
         act_paste.setEnabled(has_clipboard and not is_read_only)
         act_paste.triggered.connect(self.paste)
 
@@ -141,20 +151,16 @@ class PathLineEdit(QLineEdit):
         if not clean_path or not os.path.exists(clean_path):
             return
 
-        if os.path.isfile(clean_path):
+        abs_path = os.path.abspath(clean_path)
+        if os.path.isfile(abs_path) and sys.platform == "win32":
             try:
-                subprocess.Popen(
-                    ["explorer", f"/select,{os.path.normpath(clean_path)}"]
-                )
+                subprocess.Popen(["explorer", "/select,", abs_path])
                 return
-            except Exception as e:
-                logger.warning(f"Could not select file in explorer: {e}")
+            except OSError as e:
+                logger.warning("Could not select file in explorer: %s", e)
 
-        folder = (
-            clean_path if os.path.isdir(clean_path) else os.path.dirname(clean_path)
-        )
-        if os.path.isdir(folder):
-            try:
-                os.startfile(folder)
-            except Exception as e:
-                logger.error(f"Could not open explorer at '{folder}': {e}")
+        folder = abs_path if os.path.isdir(abs_path) else os.path.dirname(abs_path)
+        if os.path.isdir(folder) and not QDesktopServices.openUrl(
+            QUrl.fromLocalFile(folder)
+        ):
+            logger.error("Could not open explorer at '%s'", folder)

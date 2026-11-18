@@ -1,26 +1,27 @@
 # paths_card.py - GTA V install folder, custom DLL, -nobattleye, and FSL integration card.
+from __future__ import annotations
+
 import os
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QSize, Qt, Slot
+from PySide6.QtCore import QSignalBlocker, QSize, Qt, Slot
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QLabel,
     QVBoxLayout,
-    QWidget,
 )
 
 from core import process_manager
 from core.config import get_config
-from core.game.launcher import invalidate_gta_dir_cache
+from core.game.launcher import get_gta_directory, invalidate_gta_dir_cache
 from core.maintenance import FslStatus, get_fsl_status
 from core.models import ContextualError, TaskContext
-from core.paths import resource_path
+from core.paths import icon
 from ui.pages.settings.base_card import SettingsCard
 from ui.styles.tokens import DARK_PALETTE, LIGHT_PALETTE
-from ui.utils import create_colored_icon, restart_as_admin
+from ui.utils import create_colored_pixmap, restart_as_admin
 from ui.widgets.buttons import StatefulButton
 from ui.widgets.path_line_edit import PathLineEdit
 from ui.widgets.toggle_switch import ToggleSwitch
@@ -28,11 +29,17 @@ from ui.widgets.toggle_switch import ToggleSwitch
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from PySide6.QtWidgets import (
+        QWidget,
+    )
+
     from core.menu_modes import MenuMode
     from core.worker_manager import WorkerManager
     from ui.app_bus import AppBus
     from ui.i18n.localization_manager import LocalizationManager
     from ui.styles.theme_manager import ThemeManager
+
+_GTA_EXECUTABLES = ("playgtav.exe", "gta5.exe", "gta5_enhanced.exe")
 
 
 class PathsCard(SettingsCard):
@@ -40,13 +47,13 @@ class PathsCard(SettingsCard):
 
     def __init__(
         self,
-        theme_manager: "ThemeManager",
-        worker_manager: "WorkerManager",
-        loc_manager: "LocalizationManager",
-        get_mode: "Callable[[], MenuMode]",
-        app_bus: "AppBus | None" = None,
+        theme_manager: ThemeManager,
+        worker_manager: WorkerManager,
+        loc_manager: LocalizationManager,
+        get_mode: Callable[[], MenuMode],
+        app_bus: AppBus | None = None,
         parent: QWidget | None = None,
-    ):
+    ) -> None:
         super().__init__(
             theme_manager=theme_manager,
             worker_manager=worker_manager,
@@ -55,8 +62,7 @@ class PathsCard(SettingsCard):
             app_bus=app_bus,
             parent=parent,
         )
-        self._cached_gta_dir: dict[str, str | None] = {}
-        self._nobattleye_toggle_ctx: tuple[str, str | None] | None = None
+        self._nobattleye_toggle_ctx: dict[str, bool] = {}
         self._active_nobattleye_toggles: set[str] = set()
 
         config = get_config()
@@ -88,16 +94,14 @@ class PathsCard(SettingsCard):
         self.btn_browse_gta = StatefulButton(
             f"  {self.loc_manager.tr('Settings.Paths.Browse', 'Browse')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(
-                os.path.join("assets", "icons", "folder-search.svg")
-            ),
+            icon_path=icon("folder-search.svg"),
             **link_button_colors,
         )
         self.btn_browse_gta.setObjectName("LinkButton")
         self.btn_clear_gta = StatefulButton(
             f"  {self.loc_manager.tr('Settings.Paths.Clear', 'Clear')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(os.path.join("assets", "icons", "eraser.svg")),
+            icon_path=icon("eraser.svg"),
             **link_button_colors,
         )
         self.btn_clear_gta.setObjectName("LinkButton")
@@ -132,14 +136,14 @@ class PathsCard(SettingsCard):
         self.btn_browse_dll = StatefulButton(
             f"  {self.loc_manager.tr('Settings.Paths.Browse', 'Browse')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(os.path.join("assets", "icons", "file-search.svg")),
+            icon_path=icon("file-search.svg"),
             **link_button_colors,
         )
         self.btn_browse_dll.setObjectName("LinkButton")
         self.btn_clear_dll = StatefulButton(
             f"  {self.loc_manager.tr('Settings.Paths.Clear', 'Clear')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(os.path.join("assets", "icons", "eraser.svg")),
+            icon_path=icon("eraser.svg"),
             **link_button_colors,
         )
         self.btn_clear_dll.setObjectName("LinkButton")
@@ -171,7 +175,7 @@ class PathsCard(SettingsCard):
             )
         )
         self.nobattleye_toggle.toggled.connect(self._on_nobattleye_toggled)
-        self.nobattleye_toggle.focusChanged.connect(self._on_toggle_focus_changed)
+        self._bind_toggle_focus_label(self.nobattleye_toggle, self.nobattleye_label)
 
         nobattleye_row.addWidget(self.nobattleye_label, stretch=1)
         nobattleye_row.addWidget(self.nobattleye_toggle)
@@ -184,6 +188,7 @@ class PathsCard(SettingsCard):
         self.fsl_status_icon.hide()
         self.fsl_status_label = QLabel()
         self.fsl_status_label.setObjectName("FslStatusLabel")
+        self.fsl_status_label.setTextFormat(Qt.TextFormat.PlainText)
         self.fsl_status_label.setWordWrap(True)
 
         is_rtl = getattr(self.theme_manager, "is_rtl", False) or (
@@ -193,7 +198,7 @@ class PathsCard(SettingsCard):
         self.btn_fsl_help = StatefulButton(
             f"  {self.loc_manager.tr('Settings.Paths.FslHelp', 'FSL Info')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(os.path.join("assets", "icons", fsl_icon)),
+            icon_path=icon(fsl_icon),
             **link_button_colors,
         )
         self.btn_fsl_help.setObjectName("LinkButton")
@@ -222,15 +227,13 @@ class PathsCard(SettingsCard):
         layout.addWidget(self.btn_fsl_help, alignment=Qt.AlignmentFlag.AlignLeading)
 
         self.loc_manager.layout_direction_changed.connect(self._update_fsl_arrow_icon)
-        if self.app_bus is not None:
-            self.app_bus.gta_dir_changed.connect(self._on_external_gta_dir_changed)
+        self.app_bus.gta_dir_changed.connect(self._on_external_gta_dir_changed)
 
-    @Slot(object)
+    @Slot(Qt.LayoutDirection)
     def _update_fsl_arrow_icon(self, direction: Qt.LayoutDirection) -> None:
         is_rtl = direction == Qt.LayoutDirection.RightToLeft
-        fsl_icon = "arrow-left.svg" if is_rtl else "arrow-right.svg"
         self.btn_fsl_help.setIconPath(
-            resource_path(os.path.join("assets", "icons", fsl_icon))
+            icon("arrow-left.svg" if is_rtl else "arrow-right.svg")
         )
 
     def focusable_widgets(self) -> list[QWidget]:
@@ -245,7 +248,8 @@ class PathsCard(SettingsCard):
             self.btn_fsl_help,
         ]
 
-    def on_mode_changed(self, mode: "MenuMode") -> None:
+    @Slot(object)
+    def on_mode_changed(self, mode: MenuMode) -> None:
         self.nobattleye_toggle.setEnabled(
             mode.key not in self._active_nobattleye_toggles
         )
@@ -253,24 +257,14 @@ class PathsCard(SettingsCard):
 
     @Slot()
     def _on_external_gta_dir_changed(self) -> None:
-        self._cached_gta_dir.clear()
         invalidate_gta_dir_cache()
         self._update_nobattleye_toggle_state()
 
-    @Slot(bool)
-    def _on_toggle_focus_changed(self, has_focus: bool) -> None:
-        self.nobattleye_label.setProperty(
-            "toggle_focused", "true" if has_focus else "false"
-        )
-        self.nobattleye_label.style().unpolish(self.nobattleye_label)
-        self.nobattleye_label.style().polish(self.nobattleye_label)
-
     def _apply_gta_dir(self, directory: str) -> bool:
         clean_dir = os.path.normpath(directory.strip().strip('"').strip("'"))
-        if os.path.isfile(clean_dir) and os.path.basename(clean_dir).lower() in (
-            "playgtav.exe",
-            "gta5.exe",
-            "gta5_enhanced.exe",
+        if (
+            os.path.isfile(clean_dir)
+            and os.path.basename(clean_dir).lower() in _GTA_EXECUTABLES
         ):
             clean_dir = os.path.dirname(clean_dir)
         if not os.path.isdir(clean_dir):
@@ -280,9 +274,12 @@ class PathsCard(SettingsCard):
                 )
             )
             return False
-        gta_exes = ("playgtav.exe", "gta5.exe", "gta5_enhanced.exe")
         try:
-            present = {f.lower() for f in os.listdir(clean_dir)}
+            with os.scandir(clean_dir) as entries:
+                has_exe = any(
+                    entry.name.lower() in _GTA_EXECUTABLES and entry.is_file()
+                    for entry in entries
+                )
         except OSError as e:
             self._path_error(
                 self.loc_manager.tr(
@@ -290,7 +287,7 @@ class PathsCard(SettingsCard):
                 ).format(e)
             )
             return False
-        if not present.intersection(gta_exes):
+        if not has_exe:
             self._path_error(
                 self.loc_manager.tr(
                     "Settings.Paths.ErrorNoGta",
@@ -298,13 +295,12 @@ class PathsCard(SettingsCard):
                 )
             )
             return False
-        get_config().set("paths.gta_dir", clean_dir)
-        self._cached_gta_dir.clear()
+        if not get_config().set("paths.gta_dir", clean_dir):
+            return False
         invalidate_gta_dir_cache()
         self.gta_dir_edit.setText(clean_dir)
         self._update_nobattleye_toggle_state()
-        if self.app_bus is not None:
-            self.app_bus.gta_dir_changed.emit()
+        self.app_bus.gta_dir_changed.emit()
         return True
 
     def _apply_custom_dll(self, file_path: str) -> bool:
@@ -323,7 +319,8 @@ class PathsCard(SettingsCard):
                 )
             )
             return False
-        get_config().set("paths.custom_dll", clean_path)
+        if not get_config().set("paths.custom_dll", clean_path):
+            return False
         self.custom_dll_edit.setText(clean_path)
         return True
 
@@ -357,9 +354,11 @@ class PathsCard(SettingsCard):
 
     @Slot()
     def _browse_gta_dir(self) -> None:
+        start_dir = get_config().get_gta_dir() or self.gta_dir_edit.text().strip() or ""
         directory = QFileDialog.getExistingDirectory(
             self,
             self.loc_manager.tr("Settings.Paths.GtaDir", "GTA V install folder"),
+            start_dir,
         )
         if not directory:
             return
@@ -367,10 +366,14 @@ class PathsCard(SettingsCard):
 
     @Slot()
     def _browse_custom_dll(self) -> None:
+        current_dll = (
+            get_config().get_custom_dll() or self.custom_dll_edit.text().strip()
+        )
+        start_dir = os.path.dirname(current_dll) if current_dll else ""
         file_path, _ = QFileDialog.getOpenFileName(
             self,
             self.loc_manager.tr("Settings.Paths.CustomDll", "Custom menu DLL"),
-            "",
+            start_dir,
             "DLL files (*.dll)",
         )
         if not file_path:
@@ -386,14 +389,13 @@ class PathsCard(SettingsCard):
         self._clear_path("paths.custom_dll")
 
     def _clear_path(self, key: str) -> None:
-        get_config().set(key, None)
+        if not get_config().set(key, None):
+            return
         if key == "paths.gta_dir":
-            self._cached_gta_dir.clear()
             invalidate_gta_dir_cache()
             self.gta_dir_edit.clear()
             self._update_nobattleye_toggle_state()
-            if self.app_bus is not None:
-                self.app_bus.gta_dir_changed.emit()
+            self.app_bus.gta_dir_changed.emit()
         elif key == "paths.custom_dll":
             self.custom_dll_edit.clear()
 
@@ -406,22 +408,15 @@ class PathsCard(SettingsCard):
 
     @Slot()
     def _open_risks_page(self) -> None:
-        if self.app_bus is not None:
-            self.app_bus.navigate("risks")
-            return
-        main_win = self.window()
-        show_fn = getattr(main_win, "show_risks_page", None)
-        if callable(show_fn):
-            show_fn()
+        self.app_bus.navigate("risks")
 
     @staticmethod
     def _run_nobattleye_toggle(
         mode_key: str,
-        mode_val: "MenuMode",
+        mode_val: MenuMode,
         checked: bool,
-        cached_dir: str | None,
     ) -> tuple[str, bool, str | None, bool, bool]:
-        gta_dir = cached_dir or process_manager.get_gta_directory(mode_val)
+        gta_dir = get_gta_directory(mode_val)
         if not gta_dir or not os.path.isdir(gta_dir):
             return (mode_key, checked, None, False, False)
         success = process_manager.set_nobattleye_enabled(gta_dir, checked)
@@ -434,11 +429,10 @@ class PathsCard(SettingsCard):
     def _on_nobattleye_toggled(self, checked: bool) -> None:
         mode_val = self.get_mode()
         mode_key = getattr(mode_val, "key", str(mode_val))
-        gta_dir = self._cached_gta_dir.get(mode_key)
 
         self._active_nobattleye_toggles.add(mode_key)
+        self._nobattleye_toggle_ctx[mode_key] = checked
         self.nobattleye_toggle.setEnabled(False)
-        self._nobattleye_toggle_ctx = (mode_key, gta_dir)
 
         started = self.worker_manager.run_exclusive(
             f"nobattleye_toggle_{mode_key}",
@@ -446,13 +440,13 @@ class PathsCard(SettingsCard):
             mode_key,
             mode_val,
             checked,
-            gta_dir,
             context=TaskContext(mode_key=mode_key),
             on_finished=self._on_nobattleye_toggle_finished,
             on_error=self._on_nobattleye_toggle_error,
         )
         if not started:
             self._active_nobattleye_toggles.discard(mode_key)
+            self._nobattleye_toggle_ctx.pop(mode_key, None)
             self.nobattleye_toggle.setEnabled(True)
 
     @Slot(object)
@@ -461,8 +455,7 @@ class PathsCard(SettingsCard):
     ) -> None:
         mode_key, checked, gta_dir, success, current_state = result
         self._active_nobattleye_toggles.discard(mode_key)
-        if gta_dir:
-            self._cached_gta_dir[mode_key] = gta_dir
+        self._nobattleye_toggle_ctx.pop(mode_key, None)
         curr_mode = self.get_mode()
         curr_key = getattr(curr_mode, "key", str(curr_mode))
         self.nobattleye_toggle.setEnabled(
@@ -471,9 +464,8 @@ class PathsCard(SettingsCard):
         if curr_key != mode_key:
             return
         if not gta_dir:
-            self.nobattleye_toggle.blockSignals(True)
-            self.nobattleye_toggle.setChecked(False)
-            self.nobattleye_toggle.blockSignals(False)
+            with QSignalBlocker(self.nobattleye_toggle):
+                self.nobattleye_toggle.setChecked(False)
             self.notify(
                 self.loc_manager.tr("Common.Error", "Error"),
                 self.loc_manager.tr(
@@ -510,9 +502,8 @@ class PathsCard(SettingsCard):
                     icon_type="info",
                 )
         else:
-            self.nobattleye_toggle.blockSignals(True)
-            self.nobattleye_toggle.setChecked(current_state)
-            self.nobattleye_toggle.blockSignals(False)
+            with QSignalBlocker(self.nobattleye_toggle):
+                self.nobattleye_toggle.setChecked(current_state)
             action_text = None
             action_cb = None
             if not process_manager.is_admin():
@@ -537,10 +528,11 @@ class PathsCard(SettingsCard):
     def _on_nobattleye_toggle_error(self, exc: Exception) -> None:
         actual_error = exc.cause if isinstance(exc, ContextualError) else exc
         mode_key = getattr(exc, "mode_key", None)
-        if mode_key is None and self._nobattleye_toggle_ctx:
-            mode_key = self._nobattleye_toggle_ctx[0]
+        if not mode_key and len(self._nobattleye_toggle_ctx) == 1:
+            mode_key = next(iter(self._nobattleye_toggle_ctx))
         if mode_key:
             self._active_nobattleye_toggles.discard(mode_key)
+            self._nobattleye_toggle_ctx.pop(mode_key, None)
         curr_mode = self.get_mode()
         curr_key = getattr(curr_mode, "key", str(curr_mode))
         self.nobattleye_toggle.setEnabled(
@@ -557,13 +549,9 @@ class PathsCard(SettingsCard):
 
     @staticmethod
     def _fetch_nobattleye_state(
-        mode_key: str, mode_val: "MenuMode", cached: str | None
+        mode_key: str, mode_val: MenuMode
     ) -> tuple[str, str | None, bool, FslStatus]:
-        gta_dir = (
-            cached
-            if cached is not None
-            else process_manager.get_gta_directory(mode_val)
-        )
+        gta_dir = get_gta_directory(mode_val)
         is_enabled = (
             process_manager.is_nobattleye_enabled(gta_dir) if gta_dir else False
         )
@@ -573,14 +561,13 @@ class PathsCard(SettingsCard):
     def _update_nobattleye_toggle_state(self) -> None:
         mode_val = self.get_mode()
         mode_key = getattr(mode_val, "key", str(mode_val))
-        cached = self._cached_gta_dir.get(mode_key)
 
         self.worker_manager.run_exclusive(
             f"nobattleye_check_{mode_key}",
             self._fetch_nobattleye_state,
             mode_key,
             mode_val,
-            cached,
+            context=TaskContext(mode_key=mode_key),
             on_finished=self._on_nobattleye_check_finished,
             on_error=self._on_task_error,
         )
@@ -589,29 +576,27 @@ class PathsCard(SettingsCard):
     def _on_nobattleye_check_finished(
         self, result: tuple[str, str | None, bool, FslStatus]
     ) -> None:
-        mode_key, gta_dir, is_enabled, status = result
-        if gta_dir:
-            self._cached_gta_dir[mode_key] = gta_dir
-        else:
-            self._cached_gta_dir.pop(mode_key, None)
+        mode_key, _gta_dir, is_enabled, status = result
         curr_mode = self.get_mode()
         curr_key = getattr(curr_mode, "key", str(curr_mode))
         if curr_key == mode_key:
             if mode_key not in self._active_nobattleye_toggles:
-                self.nobattleye_toggle.blockSignals(True)
-                self.nobattleye_toggle.setChecked(is_enabled)
-                self.nobattleye_toggle.blockSignals(False)
+                with QSignalBlocker(self.nobattleye_toggle):
+                    self.nobattleye_toggle.setChecked(is_enabled)
             self._apply_fsl_status(status)
 
     def _apply_fsl_status(self, status: FslStatus) -> None:
         if not hasattr(self, "fsl_status_label"):
             return
+        dpr = max(1.0, float(self.devicePixelRatio()))
         if status == FslStatus.DETECTED:
-            icon = create_colored_icon(
-                resource_path(os.path.join("assets", "icons", "circle-check.svg")),
+            pixmap = create_colored_pixmap(
+                icon("circle-check.svg"),
                 QColor("#4CAF50"),
+                QSize(16, 16),
+                dpr=dpr,
             )
-            self.fsl_status_icon.setPixmap(icon.pixmap(16, 16))
+            self.fsl_status_icon.setPixmap(pixmap)
             self.fsl_status_icon.setVisible(True)
             self.fsl_status_icon.setToolTip("")
             self.fsl_status_label.setText(
@@ -619,18 +604,20 @@ class PathsCard(SettingsCard):
                     "Settings.Paths.FslDetected", "FSL (WINMM.dll): Detected"
                 )
             )
-            self.fsl_status_label.setProperty("status", "detected")
             self.fsl_status_label.setToolTip("")
+            status_prop = "detected"
         elif status == FslStatus.DEPRECATED:
-            icon = create_colored_icon(
-                resource_path(os.path.join("assets", "icons", "triangle-alert.svg")),
+            pixmap = create_colored_pixmap(
+                icon("triangle-alert.svg"),
                 QColor("#E6A23C"),
+                QSize(16, 16),
+                dpr=dpr,
             )
             deprecated_tooltip = self.loc_manager.tr(
                 "Settings.Paths.Tooltip.FslDeprecated",
                 "Outdated version.dll found! This legacy file causes game crashes. Please delete it and install WINMM.dll from the FSL thread.",
             )
-            self.fsl_status_icon.setPixmap(icon.pixmap(16, 16))
+            self.fsl_status_icon.setPixmap(pixmap)
             self.fsl_status_icon.setVisible(True)
             self.fsl_status_icon.setToolTip(deprecated_tooltip)
             self.fsl_status_label.setText(
@@ -639,8 +626,8 @@ class PathsCard(SettingsCard):
                     "FSL (version.dll): Outdated (Crash risk)",
                 )
             )
-            self.fsl_status_label.setProperty("status", "deprecated")
             self.fsl_status_label.setToolTip(deprecated_tooltip)
+            status_prop = "deprecated"
         else:
             self.fsl_status_icon.clear()
             self.fsl_status_icon.setVisible(False)
@@ -651,11 +638,10 @@ class PathsCard(SettingsCard):
                     "FSL (WINMM.dll): Not found (Recommended for online)",
                 )
             )
-            self.fsl_status_label.setProperty("status", "missing")
             self.fsl_status_label.setToolTip("")
+            status_prop = "missing"
 
-        self.fsl_status_label.style().unpolish(self.fsl_status_label)
-        self.fsl_status_label.style().polish(self.fsl_status_label)
+        self._refresh_dynamic_property(self.fsl_status_label, "status", status_prop)
 
     @Slot(Exception)
     def _on_task_error(self, error: Exception) -> None:

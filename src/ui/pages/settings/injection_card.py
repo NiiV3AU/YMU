@@ -1,8 +1,10 @@
 # injection_card.py - Auto-close and sound feedback preferences card.
+from __future__ import annotations
+
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Slot
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout, QWidget
+from PySide6.QtCore import QSignalBlocker, Slot
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QVBoxLayout
 
 from core.config import get_config
 from ui.pages.settings.base_card import SettingsCard
@@ -10,6 +12,8 @@ from ui.widgets.toggle_switch import ToggleSwitch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from PySide6.QtWidgets import QWidget
 
     from core.menu_modes import MenuMode
     from core.worker_manager import WorkerManager
@@ -23,13 +27,13 @@ class InjectionCard(SettingsCard):
 
     def __init__(
         self,
-        theme_manager: "ThemeManager",
-        worker_manager: "WorkerManager",
-        loc_manager: "LocalizationManager",
-        get_mode: "Callable[[], MenuMode]",
-        app_bus: "AppBus | None" = None,
+        theme_manager: ThemeManager,
+        worker_manager: WorkerManager,
+        loc_manager: LocalizationManager,
+        get_mode: Callable[[], MenuMode],
+        app_bus: AppBus | None = None,
         parent: QWidget | None = None,
-    ):
+    ) -> None:
         super().__init__(
             theme_manager=theme_manager,
             worker_manager=worker_manager,
@@ -59,7 +63,7 @@ class InjectionCard(SettingsCard):
         )
         self.auto_close_toggle.setChecked(get_config().get_auto_close())
         self.auto_close_toggle.toggled.connect(self._on_auto_close_toggled)
-        self.auto_close_toggle.focusChanged.connect(self._on_toggle_focus_changed)
+        self._bind_toggle_focus_label(self.auto_close_toggle, self.auto_close_label)
 
         auto_close_row.addWidget(self.auto_close_label, stretch=1)
         auto_close_row.addWidget(self.auto_close_toggle)
@@ -80,7 +84,9 @@ class InjectionCard(SettingsCard):
         )
         self.sound_feedback_toggle.setChecked(get_config().get_sound_feedback())
         self.sound_feedback_toggle.toggled.connect(self._on_sound_feedback_toggled)
-        self.sound_feedback_toggle.focusChanged.connect(self._on_toggle_focus_changed)
+        self._bind_toggle_focus_label(
+            self.sound_feedback_toggle, self.sound_feedback_label
+        )
 
         sound_feedback_row.addWidget(self.sound_feedback_label, stretch=1)
         sound_feedback_row.addWidget(self.sound_feedback_toggle)
@@ -96,21 +102,13 @@ class InjectionCard(SettingsCard):
         ]
 
     @Slot(bool)
-    def _on_toggle_focus_changed(self, has_focus: bool) -> None:
-        sender = self.sender()
-        label = (
-            self.auto_close_label
-            if sender is self.auto_close_toggle
-            else self.sound_feedback_label
-        )
-        label.setProperty("toggle_focused", "true" if has_focus else "false")
-        label.style().unpolish(label)
-        label.style().polish(label)
-
-    @Slot(bool)
     def _on_auto_close_toggled(self, checked: bool) -> None:
-        get_config().set("inject.auto_close", checked)
+        if not get_config().set("inject.auto_close", checked):
+            with QSignalBlocker(self.auto_close_toggle):
+                self.auto_close_toggle.setChecked(not checked)
 
     @Slot(bool)
     def _on_sound_feedback_toggled(self, checked: bool) -> None:
-        get_config().set("inject.sound_feedback", checked)
+        if not get_config().set("inject.sound_feedback", checked):
+            with QSignalBlocker(self.sound_feedback_toggle):
+                self.sound_feedback_toggle.setChecked(not checked)

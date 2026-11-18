@@ -1,4 +1,4 @@
-"""Modal info dialog showing tabbed text content in a fixed-size container."""
+"""Modal info dialog showing tabbed text content in a screen-bounded fixed-size container."""
 
 from __future__ import annotations
 
@@ -6,18 +6,21 @@ import html
 import os
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QIcon
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtWidgets import (
     QDialog,
+    QFrame,
     QHBoxLayout,
     QLabel,
+    QScrollArea,
     QStackedWidget,
     QTabBar,
     QVBoxLayout,
     QWidget,
 )
 
+from ui.styles.tokens import FONT_FAMILY_LTR, FONT_FAMILY_RTL, get_theme_palette
 from ui.utils import ICON_DARK_PATH, ICON_LIGHT_PATH
 
 if TYPE_CHECKING:
@@ -38,7 +41,6 @@ class InfoDialog(QDialog):
         self.setWindowTitle(title)
         self.setObjectName("InfoDialog")
         self.setModal(True)
-        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
 
         self.tab_bar = QTabBar()
         self.tab_bar.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -55,7 +57,8 @@ class InfoDialog(QDialog):
         icon_path = ICON_DARK_PATH if is_dark else ICON_LIGHT_PATH
         if os.path.exists(icon_path):
             self.setWindowIcon(QIcon(icon_path))
-        text_color = "#E0E0E0" if is_dark else "#121212"
+        pal = get_theme_palette("dark" if is_dark else "light")
+        text_color = pal.text_dialog
 
         is_rtl = (
             self.isRightToLeft()
@@ -64,13 +67,10 @@ class InfoDialog(QDialog):
         )
         if is_rtl:
             self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
-            font_family = "Rubik, Segoe UI Arabic, Segoe UI, Tahoma, sans-serif"
+            font_family = FONT_FAMILY_RTL
         else:
             self.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
-            font_family = (
-                "Rubik, Segoe UI, Segoe UI Arabic, Yu Gothic UI, Microsoft YaHei UI, "
-                "Microsoft JhengHei UI, Malgun Gothic, Nirmala UI, Leelawadee UI, Meiryo UI, Meiryo, sans-serif"
-            )
+            font_family = FONT_FAMILY_LTR
 
         dir_attr = "rtl" if is_rtl else "ltr"
         text_align = "right" if is_rtl else "left"
@@ -94,8 +94,7 @@ class InfoDialog(QDialog):
                 else Qt.LayoutDirection.LeftToRight
             )
             content_label.setAlignment(
-                (Qt.AlignmentFlag.AlignRight if is_rtl else Qt.AlignmentFlag.AlignLeft)
-                | Qt.AlignmentFlag.AlignVCenter
+                Qt.AlignmentFlag.AlignLeading | Qt.AlignmentFlag.AlignVCenter
             )
             content_label.setWordWrap(True)
             content_label.setOpenExternalLinks(True)
@@ -118,6 +117,27 @@ class InfoDialog(QDialog):
         if self.tab_bar.count() > 0:
             self.content_stack.setCurrentIndex(0)
 
-        # All tab pages share one fixed size derived from the largest page, so
-        # switching tabs can never resize or reposition the dialog.
-        self.setFixedSize(self.sizeHint())
+        # Clamp content-derived fixed size against screen available geometry
+        hint = self.sizeHint()
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        avail_geo = screen.availableGeometry() if screen else None
+        if avail_geo is not None:
+            max_width = max(320, avail_geo.width() - 40)
+            max_height = max(240, avail_geo.height() - 40)
+            if hint.width() > max_width or hint.height() > max_height:
+                main_layout.removeWidget(self.content_stack)
+                scroll_area = QScrollArea(self)
+                scroll_area.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                scroll_area.setWidgetResizable(True)
+                scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+                scroll_area.setWidget(self.content_stack)
+                main_layout.addWidget(scroll_area, stretch=1)
+                target_size = QSize(
+                    min(hint.width(), max_width), min(hint.height(), max_height)
+                )
+            else:
+                target_size = hint
+        else:
+            target_size = hint
+
+        self.setFixedSize(target_size)

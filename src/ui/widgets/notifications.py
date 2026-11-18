@@ -1,10 +1,10 @@
 # notifications.py - In-app animated notification system.
 import logging
-import os
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import (
     QEasingCurve,
+    QEvent,
     QObject,
     QPoint,
     QPropertyAnimation,
@@ -24,9 +24,12 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
 )
+from shiboken6 import Shiboken
 
-from core.paths import resource_path
-from ui.utils import create_colored_icon
+from core.paths import icon
+from ui import utils as ui_utils
+from ui.styles.tokens import get_theme_palette
+from ui.utils import create_colored_pixmap
 from ui.widgets.buttons import StatefulButton
 
 if TYPE_CHECKING:
@@ -60,6 +63,8 @@ class NotificationWidget(QFrame):
         self.tag = tag
         self.icon_type = icon_type
         self.is_closing = False
+        self._needs_fly_in = False
+        self._pending_duration = 0
 
         main_layout = QHBoxLayout(self)
         main_layout.setContentsMargins(16, 12, 16, 12)
@@ -110,7 +115,7 @@ class NotificationWidget(QFrame):
         self.close_button = StatefulButton(
             "",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(os.path.join("assets", "icons", "x.svg")),
+            icon_path=icon("x.svg"),
             color_normal=("#8B8B8B", "#AAAAAA"),
             color_hover=("#E0E0E0", "#121212"),
         )
@@ -140,21 +145,24 @@ class NotificationWidget(QFrame):
 
     def _set_icon(self, icon_type: str):
         icons = {
-            "success": os.path.join("assets", "icons", "circle-check.svg"),
-            "error": os.path.join("assets", "icons", "triangle-alert.svg"),
-            "info": os.path.join("assets", "icons", "info.svg"),
+            "success": "circle-check.svg",
+            "error": "triangle-alert.svg",
+            "info": "info.svg",
         }
-        icon_path = resource_path(icons.get(icon_type, icons["info"]))
-        is_light = self.theme_manager.current_theme == "light"
+        icon_path = icon(icons.get(icon_type, icons["info"]))
+        pal = get_theme_palette(self.theme_manager.current_theme)
         color_map = {
-            "success": QColor("#28A745"),
-            "error": QColor("#e84555"),
-            "info": QColor("#555555") if is_light else QColor("#8B8B8B"),
+            "success": QColor(pal.accent),
+            "error": QColor(pal.danger_text),
+            "info": QColor(pal.text_muted),
         }
-        icon = create_colored_icon(
-            icon_path, color_map.get(icon_type, color_map["info"])
+        pixmap = create_colored_pixmap(
+            icon_path,
+            color_map.get(icon_type, color_map["info"]),
+            QSize(32, 32),
+            dpr=self.devicePixelRatio(),
         )
-        self.icon_label.setPixmap(icon.pixmap(32, 32))
+        self.icon_label.setPixmap(pixmap)
 
     def enterEvent(self, event):
         self._close_timer.stop()
@@ -165,24 +173,41 @@ class NotificationWidget(QFrame):
             self._close_timer.start()
         super().leaveEvent(event)
 
+    def arm_pending_display(self, duration: int) -> None:
+        """Marks this toast as needing fly-in and arms its auto-close timer even if parent is hidden."""
+        self._needs_fly_in = True
+        self._pending_duration = duration
+        if duration > 0:
+            self._close_timer.stop()
+            self._close_timer.setInterval(duration)
+            self._close_timer.start()
+
     def start_fly_in(self, target_pos: QPoint, duration: int):
         parent = self.parentWidget()
-        if not parent:
+        if not parent or not Shiboken.isValid(parent):
             return
 
-        is_rtl = (
-            parent.layoutDirection() == Qt.LayoutDirection.RightToLeft
-            or self.layoutDirection() == Qt.LayoutDirection.RightToLeft
-        )
-        if is_rtl:
-            start_pos = QPoint(-self.width(), target_pos.y())
+        self._needs_fly_in = False
+        self._pending_duration = duration
+
+        if ui_utils.prefers_reduced_motion():
+            self.move(target_pos)
+            self.show()
         else:
-            start_pos = QPoint(parent.width(), target_pos.y())
-        self.move(start_pos)
-        self.show()
-        self.animate_to(target_pos)
+            is_rtl = (
+                parent.layoutDirection() == Qt.LayoutDirection.RightToLeft
+                or self.layoutDirection() == Qt.LayoutDirection.RightToLeft
+            )
+            if is_rtl:
+                start_pos = QPoint(-self.width(), target_pos.y())
+            else:
+                start_pos = QPoint(parent.width(), target_pos.y())
+            self.move(start_pos)
+            self.show()
+            self.animate_to(target_pos)
 
         if duration > 0:
+            self._close_timer.stop()
             self._close_timer.setInterval(duration)
             self._close_timer.start()
 
@@ -214,6 +239,8 @@ class NotificationWidget(QFrame):
         """Updates an existing notification's content in place and resets its close timer."""
         self.title = title
         self.message = message
+        self.icon_type = icon_type
+        self._pending_duration = duration
         self.title_label.setText(title)
         self.message_label.setText(message)
         self._set_icon(icon_type)
@@ -226,12 +253,18 @@ class NotificationWidget(QFrame):
 
     @Slot()
     def close_animation(self):
-        if self.is_closing:
+        if not Shiboken.isValid(self) or self.is_closing:
             return
         self.is_closing = True
         self._close_timer.stop()
         parent = self.parentWidget()
-        if not parent:
+        if (
+            not parent
+            or not Shiboken.isValid(parent)
+            or not parent.isVisible()
+            or not self.isVisible()
+            or ui_utils.prefers_reduced_motion()
+        ):
             self._on_animation_finished()
             return
 
@@ -239,10 +272,17 @@ class NotificationWidget(QFrame):
         self.animate_to(end_pos, finished_slot=self._on_animation_finished)
 
     def animate_to(self, target_pos: QPoint, finished_slot=None):
-        """A generic animation method to move the widget."""
+        """Moves the widget smoothly to target_pos, or snaps when reduced motion is preferred."""
+        if not Shiboken.isValid(self):
+            return
         if self.current_animation.state() == QPropertyAnimation.State.Running:
             self._pending_finished_slot = None
             self.current_animation.stop()
+        if ui_utils.prefers_reduced_motion():
+            self.move(target_pos)
+            if callable(finished_slot):
+                finished_slot()
+            return
         self._pending_finished_slot = finished_slot
         self.current_animation.setStartValue(self.pos())
         self.current_animation.setEndValue(target_pos)
@@ -250,6 +290,8 @@ class NotificationWidget(QFrame):
 
     @Slot()
     def _on_pos_animation_finished(self) -> None:
+        if not Shiboken.isValid(self):
+            return
         slot = self._pending_finished_slot
         self._pending_finished_slot = None
         if callable(slot):
@@ -257,6 +299,8 @@ class NotificationWidget(QFrame):
 
     @Slot()
     def _on_animation_finished(self):
+        if not Shiboken.isValid(self):
+            return
         self.closed.emit(self)
         self.deleteLater()
 
@@ -271,7 +315,20 @@ class NotificationManager(QObject):
         self.notifications: list[NotificationWidget] = []
         self.padding = 16
         self.gap = 8
+        parent.installEventFilter(self)
 
+    def _prune_invalid_notifications(self) -> None:
+        self.notifications = [n for n in self.notifications if Shiboken.isValid(n)]
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        if watched is self.parent_widget and event.type() in (
+            QEvent.Type.Show,
+            QEvent.Type.Resize,
+        ):
+            self.reposition_notifications()
+        return super().eventFilter(watched, event)
+
+    @Slot(str, str, str, int, object, object, object)
     def show(
         self,
         title: str,
@@ -282,6 +339,7 @@ class NotificationManager(QObject):
         action_callback=None,
         tag: str | None = None,
     ):
+        self._prune_invalid_notifications()
         # If a tag is specified, update an active (non-closing) notification with that tag in place
         if tag is not None:
             for n in self.notifications:
@@ -317,13 +375,19 @@ class NotificationManager(QObject):
             tag=tag,
         )
         notification.closed.connect(self._remove_notification)
+        notification.arm_pending_display(duration)
 
         self.notifications.append(notification)
         self.reposition_notifications(is_new=True, new_duration=duration)
 
     def reposition_notifications(self, is_new: bool = False, new_duration: int = 0):
         """Calculates positions for all active notifications and triggers their animations."""
-        if not self.parent_widget or not self.parent_widget.isVisible():
+        self._prune_invalid_notifications()
+        if (
+            not self.parent_widget
+            or not Shiboken.isValid(self.parent_widget)
+            or not self.parent_widget.isVisible()
+        ):
             return
         parent_width = self.parent_widget.width()
         parent_height = self.parent_widget.height()
@@ -352,9 +416,13 @@ class NotificationManager(QObject):
             else:
                 pos_x = parent_width - notification.width() - self.padding
             target_pos = QPoint(pos_x, current_y)
-            is_the_very_newest = is_new and notification is active_notifications[-1]
-            if is_the_very_newest:
-                notification.start_fly_in(target_pos, new_duration)
+            if notification._needs_fly_in:
+                dur = (
+                    new_duration
+                    if (is_new and notification is active_notifications[-1])
+                    else notification._pending_duration
+                )
+                notification.start_fly_in(target_pos, dur)
             else:
                 if not notification.isVisible():
                     notification.show()
@@ -364,9 +432,9 @@ class NotificationManager(QObject):
 
     @Slot(object)
     def _remove_notification(self, notification: NotificationWidget):
+        if not Shiboken.isValid(self):
+            return
         if notification in self.notifications:
             self.notifications.remove(notification)
+        self._prune_invalid_notifications()
         self.reposition_notifications()
-
-    # Backward compatibility alias
-    _reposition_notifications = reposition_notifications

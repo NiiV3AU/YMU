@@ -1,6 +1,8 @@
 # page.py - Container orchestrating modular SettingsCard components in a QScrollArea.
+from __future__ import annotations
+
 from itertools import pairwise
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt, Slot
 from PySide6.QtWidgets import (
@@ -9,10 +11,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core.menu_modes import MenuMode
 from ui.app_bus import get_app_bus
 from ui.pages.settings.appearance_card import AppearanceCard
-from ui.pages.settings.base_card import SettingsCard
 from ui.pages.settings.injection_card import InjectionCard
 from ui.pages.settings.lua_card import LuaManagerCard
 from ui.pages.settings.maintenance_card import MaintenanceCard
@@ -22,9 +22,11 @@ from ui.styles.tokens import SPACE_MD
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from core.menu_modes import MenuMode
     from core.worker_manager import WorkerManager
     from ui.app_bus import AppBus
     from ui.i18n.localization_manager import LocalizationManager
+    from ui.pages.settings.base_card import SettingsCard
     from ui.styles.theme_manager import ThemeManager
 
 
@@ -33,13 +35,13 @@ class SettingsPage(QWidget):
 
     def __init__(
         self,
-        theme_manager: "ThemeManager",
-        worker_manager: "WorkerManager",
-        loc_manager: "LocalizationManager",
-        get_mode: "Callable[[], MenuMode]",
-        app_bus: "AppBus | None" = None,
+        theme_manager: ThemeManager,
+        worker_manager: WorkerManager,
+        loc_manager: LocalizationManager,
+        get_mode: Callable[[], MenuMode],
+        app_bus: AppBus | None = None,
         parent: QWidget | None = None,
-    ):
+    ) -> None:
         super().__init__(parent)
         self.theme_manager = theme_manager
         self.worker_manager = worker_manager
@@ -127,10 +129,10 @@ class SettingsPage(QWidget):
         for first, second in pairwise(tab_chain):
             self.setTabOrder(first, second)
 
-        # Proxies for 100% backward compatibility with existing tests and callers
+        # Compatibility proxies for direct widget access by tests/callers
         self._setup_compatibility_proxies()
 
-        # Initial load
+        # Initial non-animated load
         self.sync_all_from_disk()
 
     def _setup_compatibility_proxies(self) -> None:
@@ -166,7 +168,6 @@ class SettingsPage(QWidget):
         self.btn_report_bug = self.maintenance_card.btn_report_bug
         self.btn_request_feature = self.maintenance_card.btn_request_feature
         self.btn_check_for_updates = self.maintenance_card.btn_check_for_updates
-        self.btn_check_updates = self.maintenance_card.btn_check_for_updates
         self.btn_about = self.maintenance_card.btn_about
 
         # Lua proxies
@@ -178,10 +179,6 @@ class SettingsPage(QWidget):
         self.btn_open_scripts_folder = self.lua_card.btn_open_scripts_folder
         self.btn_discover_luas = self.lua_card.btn_discover_luas
         self.btn_refresh_luas = self.lua_card.btn_refresh_luas
-
-    @property
-    def _cached_gta_dir(self) -> dict[str, str | None]:
-        return self.paths_card._cached_gta_dir
 
     def _apply_gta_dir(self, directory: str) -> bool:
         return self.paths_card._apply_gta_dir(directory)
@@ -195,39 +192,14 @@ class SettingsPage(QWidget):
     def _on_custom_dll_editing_finished(self) -> None:
         self.paths_card._on_custom_dll_editing_finished()
 
-    def _refresh_lua_lists(self) -> None:
-        self.lua_card._refresh_lua_lists()
-
-    def _write_yim_setting(self, key_path: str, value, toggle=None) -> bool:
-        card = getattr(self, "lua_card", None)
-        if card is not None and hasattr(card, "_write_yim_setting"):
-            return card._write_yim_setting(key_path, value, toggle=toggle)
-        return SettingsCard._write_yim_setting(
-            cast("SettingsCard", self), key_path, value, toggle=toggle
-        )
-
-    def _notify(self, title: str, message: str, **kwargs) -> None:
-        if self.app_bus is not None:
-            self.app_bus.notify(
-                title,
-                message,
-                icon_type=kwargs.get("icon_type", "info"),
-                duration=kwargs.get("duration", 4000),
-                action_text=kwargs.get("action_text"),
-                action_callback=kwargs.get("action_callback"),
-                tag=kwargs.get("tag"),
-            )
-            return
-        win = self.window()
-        mgr = getattr(win, "notification_manager", None)
-        if mgr is not None and hasattr(mgr, "show"):
-            mgr.show(title, message, **kwargs)
+    def _refresh_lua_lists(self, *, animate: bool = False) -> None:
+        self.lua_card._refresh_lua_lists(animate=animate)
 
     def sync_all_from_disk(self) -> None:
         self.paths_card._update_nobattleye_toggle_state()
         self.maintenance_card.sync_settings_from_disk()
         self.lua_card.sync_settings_from_disk()
-        self.lua_card._refresh_lua_lists()
+        self.lua_card._refresh_lua_lists(animate=False)
 
     @Slot(object)
     def on_mode_changed(self, mode: MenuMode) -> None:

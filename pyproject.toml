@@ -14,7 +14,7 @@ dev = [
   "pytest-qt>=4.5.0",
   "ruff>=0.17.5",
   "setuptools>=84.2.1",
-  "ty>=0.0.104",
+  "ty>=0.0.105",
 ]
 
 [build-system]
@@ -53,53 +53,53 @@ src = ["src"]
 
 [tool.ruff.lint]
 select = [
-  "E",  # pycodestyle errors
-  "W",  # pycodestyle warnings
-  "F",  # Pyflakes
-  "I",  # isort
-  "B",  # flake8-bugbear
-  "UP",  # pyupgrade (Python 3.12 modern idioms)
-  "SIM",  # flake8-simplify
-  "RUF",  # Ruff-specific rules
-  "C4",  # flake8-comprehensions
-  "TID",  # flake8-tidy-imports
-  "PIE",  # flake8-pie
-  "PGH",  # pygrep-hooks
-  "RSE",  # flake8-raise
-  "RET",  # flake8-return
+  "E",     # pycodestyle errors
+  "W",     # pycodestyle warnings
+  "F",     # Pyflakes
+  "I",     # isort
+  "B",     # flake8-bugbear
+  "UP",    # pyupgrade (Python 3.12 modern idioms)
+  "SIM",   # flake8-simplify
+  "RUF",   # Ruff-specific rules
+  "C4",    # flake8-comprehensions
+  "TID",   # flake8-tidy-imports
+  "PIE",   # flake8-pie
+  "PGH",   # pygrep-hooks
+  "RSE",   # flake8-raise
+  "RET",   # flake8-return
   "SLOT",  # flake8-slots
-  "ASYNC",  # flake8-async
-  "YTT",  # flake8-2020
-  "PLE",  # Pylint errors
-  "PLW",  # Pylint warnings
-  "PLC",  # Pylint conventions
+  "ASYNC", # flake8-async
+  "YTT",   # flake8-2020
+  "PLE",   # Pylint errors
+  "PLW",   # Pylint warnings
+  "PLC",   # Pylint conventions
   "PERF",  # Perflint
-  "TC",  # flake8-type-checking
-  "LOG",  # flake8-logging
-  "A",  # flake8-builtins
-  "Q",  # flake8-quotes
-  "T10",  # flake8-debugger (prevents committed breakpoints)
-  "ICN",  # flake8-import-conventions
-  "INP",  # flake8-no-pep420
-  "PYI",  # flake8-pyi
-  "DTZ",  # flake8-datetimez
-  "FA",  # flake8-future-annotations
+  "TC",    # flake8-type-checking
+  "LOG",   # flake8-logging
+  "A",     # flake8-builtins
+  "Q",     # flake8-quotes
+  "T10",   # flake8-debugger (prevents committed breakpoints)
+  "ICN",   # flake8-import-conventions
+  "INP",   # flake8-no-pep420
+  "PYI",   # flake8-pyi
+  "DTZ",   # flake8-datetimez
+  "FA",    # flake8-future-annotations
   "FURB",  # refurb (modern python idioms)
-  "FLY",  # flynt (f-string conversion)
-  "PT",  # flake8-pytest-style
+  "FLY",   # flynt (f-string conversion)
+  "PT",    # flake8-pytest-style
 ]
 ignore = [
-  "E501",  # line-too-long (visual wrapping handled via VS Code Soft-Wrap; code formatting by ruff format)
+  "E501",    # line-too-long (visual wrapping handled via VS Code Soft-Wrap; code formatting by ruff format)
   "SIM105",  # use contextlib.suppress (explicit try-except-pass in cleanup blocks is preferred)
   "RET505",  # unnecessary else after return (preserves readable symmetric branching)
-  "PLW0603",  # global statement (legitimate singleton state in get_config)
-  "PLC0415",  # import-outside-top-level (intentional lazy/conditional imports in paths.py and utils.py)
+  "PLW0603", # global statement (legitimate singleton state in get_config)
+  "PLC0415", # import-outside-top-level (intentional lazy/conditional imports in paths.py and utils.py)
 ]
 
 [tool.ruff.lint.per-file-ignores]
 "src/main.py" = [
   "E402",
-]  # Module-level imports must follow Win32 single-instance mutex check
+] # Module-level imports must follow Win32 single-instance mutex check
 
 [tool.ruff.lint.isort]
 known-first-party = ["core", "ui"]

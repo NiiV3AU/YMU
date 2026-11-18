@@ -1,7 +1,9 @@
 # app_bus.py - Central application event bus for decoupled cross-component communication.
+import threading
 from collections.abc import Callable
 
-from PySide6.QtCore import QObject, Signal
+from PySide6.QtCore import QObject, Signal, Slot
+from shiboken6 import Shiboken
 
 
 class AppBus(QObject):
@@ -22,10 +24,24 @@ class AppBus(QObject):
     # Config persistence failure notification marshaled across threads: (key_path, error_msg)
     config_save_failed = Signal(str, str)
 
+    # Request main window close (e.g. auto-close after injection)
+    close_requested = Signal()
+
+    def __init__(self, parent: QObject | None = None) -> None:
+        super().__init__(parent)
+
+    @Slot(str)
     def navigate(self, page_name: str) -> None:
         """Emits navigation request to the target page."""
         self.navigate_requested.emit(page_name)
 
+    @Slot()
+    def request_close(self) -> None:
+        """Emits a request to close the main window."""
+        self.close_requested.emit()
+
+    @Slot(str, str)
+    @Slot(str, str, str, int, object, object, object)
     def notify(
         self,
         title: str,
@@ -42,18 +58,31 @@ class AppBus(QObject):
         )
 
 
+_bus_lock = threading.Lock()
 _shared_app_bus: AppBus | None = None
 
 
-def get_app_bus() -> AppBus:
+def get_app_bus(parent: QObject | None = None) -> AppBus:
     """Returns the shared application bus singleton."""
     global _shared_app_bus
-    if _shared_app_bus is None:
-        _shared_app_bus = AppBus()
-    return _shared_app_bus
+    with _bus_lock:
+        if _shared_app_bus is None or not Shiboken.isValid(_shared_app_bus):
+            _shared_app_bus = AppBus(parent=parent)
+        elif (
+            parent is not None
+            and _shared_app_bus.parent() is None
+            and _shared_app_bus.thread() == parent.thread()
+        ):
+            _shared_app_bus.setParent(parent)
+        return _shared_app_bus
 
 
 def reset_app_bus() -> None:
     """Resets the shared application bus singleton (used in test teardown)."""
     global _shared_app_bus
-    _shared_app_bus = None
+    with _bus_lock:
+        bus = _shared_app_bus
+        _shared_app_bus = None
+    if bus is not None and Shiboken.isValid(bus):
+        bus.setParent(None)
+        bus.deleteLater()

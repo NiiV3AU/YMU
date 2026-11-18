@@ -1,45 +1,41 @@
-# lua_card.py - Lua script manager card with auto-reload, script lists, and bulk actions.
-import contextlib
+# lua_card.py - Lua script manager card with auto-reload, Model/View lists, and bulk actions.
+from __future__ import annotations
+
 import logging
 import os
-import webbrowser
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QEvent, QMetaMethod, QObject, QSize, Qt, QTimer, Slot
-from PySide6.QtGui import QKeyEvent
+from PySide6.QtCore import QEvent, QSignalBlocker, QSize, Qt, QTimer, Slot
 from PySide6.QtWidgets import (
-    QAbstractItemView,
     QHBoxLayout,
     QLabel,
-    QListWidget,
-    QListWidgetItem,
     QVBoxLayout,
-    QWidget,
 )
 
 from core import lua_manager
 from core import settings as settings_manager
 from core.maintenance import bulk_toggle_scripts
-from core.paths import resource_path
+from core.models import TaskContext
+from core.paths import icon
 from ui.pages.settings.base_card import SettingsCard
 from ui.styles.tokens import DARK_PALETTE, LIGHT_PALETTE
+from ui.utils import open_external_url
 from ui.widgets.buttons import AnimatedButton, StatefulButton
-from ui.widgets.lua_item import LuaScriptItemWidget
+from ui.widgets.lua_item import LuaScriptListView, calc_lua_list_height
 from ui.widgets.toggle_switch import ToggleSwitch
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Sequence
+
+    from PySide6.QtWidgets import (
+        QWidget,
+    )
 
     from core.menu_modes import MenuMode
     from core.worker_manager import WorkerManager
     from ui.app_bus import AppBus
     from ui.i18n.localization_manager import LocalizationManager
     from ui.styles.theme_manager import ThemeManager
-
-LUA_ROW_HEIGHT = 30
-LUA_LIST_FRAME_OVERHEAD = 6
-LUA_LIST_MIN_ROWS = 3
-LUA_LIST_MAX_ROWS = 7
 
 logger = logging.getLogger(__name__)
 
@@ -49,13 +45,13 @@ class LuaManagerCard(SettingsCard):
 
     def __init__(
         self,
-        theme_manager: "ThemeManager",
-        worker_manager: "WorkerManager",
-        loc_manager: "LocalizationManager",
-        get_mode: "Callable[[], MenuMode]",
-        app_bus: "AppBus | None" = None,
+        theme_manager: ThemeManager,
+        worker_manager: WorkerManager,
+        loc_manager: LocalizationManager,
+        get_mode: Callable[[], MenuMode],
+        app_bus: AppBus | None = None,
         parent: QWidget | None = None,
-    ):
+    ) -> None:
         super().__init__(
             theme_manager=theme_manager,
             worker_manager=worker_manager,
@@ -64,6 +60,11 @@ class LuaManagerCard(SettingsCard):
             app_bus=app_bus,
             parent=parent,
         )
+        self._refresh_seq = 0
+        self._scripts_available = False
+        self._refresh_anim_pending = False
+        self._refresh_worker_pending = False
+
         layout = QVBoxLayout(self)
 
         title = QLabel(self.loc_manager.tr("Settings.Header.Lua", "Lua Settings"))
@@ -84,7 +85,7 @@ class LuaManagerCard(SettingsCard):
         self.auto_reload_toggle.setToolTip(tooltip_auto_reload)
         self.auto_reload_label.setToolTip(tooltip_auto_reload)
         self.auto_reload_toggle.toggled.connect(self._on_auto_reload_toggled)
-        self.auto_reload_toggle.focusChanged.connect(self._on_toggle_focus_changed)
+        self._bind_toggle_focus_label(self.auto_reload_toggle, self.auto_reload_label)
 
         auto_reload_layout.addWidget(self.auto_reload_label, stretch=1)
         auto_reload_layout.addWidget(self.auto_reload_toggle)
@@ -94,6 +95,7 @@ class LuaManagerCard(SettingsCard):
 
         self.lua_hint_label = QLabel("")
         self.lua_hint_label.setObjectName("RiskInfoLabel")
+        self.lua_hint_label.setTextFormat(Qt.TextFormat.PlainText)
         self.lua_hint_label.setWordWrap(True)
         self.lua_hint_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.lua_hint_label.setVisible(False)
@@ -102,6 +104,13 @@ class LuaManagerCard(SettingsCard):
         # Lists container (Disabled column | Enabled column)
         lists_container_layout = QHBoxLayout()
         lists_container_layout.setSpacing(16)
+
+        enable_tooltip = self.loc_manager.tr(
+            "Settings.Lua.Tooltip.Enable", "Enable selected script(s)"
+        )
+        disable_tooltip = self.loc_manager.tr(
+            "Settings.Lua.Tooltip.Disable", "Disable selected script(s)"
+        )
 
         # 1. Disabled Scripts Column
         disabled_col_layout = QVBoxLayout()
@@ -117,9 +126,7 @@ class LuaManagerCard(SettingsCard):
         self.btn_enable_all_scripts = StatefulButton(
             "",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(
-                os.path.join("assets", "icons", "circle-check.svg")
-            ),
+            icon_path=icon("circle-check.svg"),
             color_normal=(DARK_PALETTE.text_muted, LIGHT_PALETTE.text_muted),
             color_hover=(DARK_PALETTE.accent, LIGHT_PALETTE.accent),
         )
@@ -141,14 +148,15 @@ class LuaManagerCard(SettingsCard):
             self.btn_enable_all_scripts, alignment=Qt.AlignmentFlag.AlignVCenter
         )
 
-        self.disabled_scripts_list = QListWidget()
-        self.disabled_scripts_list.setFixedHeight(96)
-        self.disabled_scripts_list.setSelectionMode(
-            QAbstractItemView.SelectionMode.ExtendedSelection
+        self.disabled_scripts_list = LuaScriptListView(
+            direction="enable",
+            theme_manager=self.theme_manager,
+            action_tooltip=enable_tooltip,
+            parent=self,
         )
-        self.disabled_scripts_list.installEventFilter(self)
-        self.disabled_scripts_list.itemDoubleClicked.connect(
-            self._on_disabled_item_double_clicked
+        self.disabled_scripts_list.actionTriggered.connect(self._enable_single_script)
+        self.disabled_scripts_list.batchActionTriggered.connect(
+            self._enable_selected_scripts_list
         )
 
         disabled_col_layout.addLayout(disabled_header_layout)
@@ -168,7 +176,7 @@ class LuaManagerCard(SettingsCard):
         self.btn_disable_all_scripts = StatefulButton(
             "",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(os.path.join("assets", "icons", "x.svg")),
+            icon_path=icon("x.svg"),
             color_normal=(DARK_PALETTE.text_muted, LIGHT_PALETTE.text_muted),
             color_hover=(DARK_PALETTE.danger, LIGHT_PALETTE.danger),
         )
@@ -192,14 +200,15 @@ class LuaManagerCard(SettingsCard):
             self.btn_disable_all_scripts, alignment=Qt.AlignmentFlag.AlignVCenter
         )
 
-        self.enabled_scripts_list = QListWidget()
-        self.enabled_scripts_list.setFixedHeight(96)
-        self.enabled_scripts_list.setSelectionMode(
-            QAbstractItemView.SelectionMode.ExtendedSelection
+        self.enabled_scripts_list = LuaScriptListView(
+            direction="disable",
+            theme_manager=self.theme_manager,
+            action_tooltip=disable_tooltip,
+            parent=self,
         )
-        self.enabled_scripts_list.installEventFilter(self)
-        self.enabled_scripts_list.itemDoubleClicked.connect(
-            self._on_enabled_item_double_clicked
+        self.enabled_scripts_list.actionTriggered.connect(self._disable_single_script)
+        self.enabled_scripts_list.batchActionTriggered.connect(
+            self._disable_selected_scripts_list
         )
 
         enabled_col_layout.addLayout(enabled_header_layout)
@@ -216,7 +225,7 @@ class LuaManagerCard(SettingsCard):
         self.btn_open_scripts_folder = StatefulButton(
             f"  {self.loc_manager.tr('Settings.Btn.OpenScripts', 'Open Scripts Folder')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(os.path.join("assets", "icons", "folder-open.svg")),
+            icon_path=icon("folder-open.svg"),
             **link_button_colors,
         )
         self.btn_open_scripts_folder.setObjectName("LinkButton")
@@ -234,9 +243,7 @@ class LuaManagerCard(SettingsCard):
         self.btn_discover_luas = StatefulButton(
             f"  {self.loc_manager.tr('Settings.Btn.DiscoverLua', 'Discover Luas')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(
-                os.path.join("assets", "icons", "external-link.svg")
-            ),
+            icon_path=icon("external-link.svg"),
             **link_button_colors,
         )
         self.btn_discover_luas.setObjectName("LinkButton")
@@ -252,7 +259,7 @@ class LuaManagerCard(SettingsCard):
         self.btn_refresh_luas = AnimatedButton(
             "",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(os.path.join("assets", "icons", "refresh-cw.svg")),
+            icon_path=icon("refresh-cw.svg"),
             color_normal=(DARK_PALETTE.text_muted, LIGHT_PALETTE.text_muted),
             color_hover=(DARK_PALETTE.text_primary, LIGHT_PALETTE.text_primary),
         )
@@ -262,12 +269,12 @@ class LuaManagerCard(SettingsCard):
         self.btn_refresh_luas.setToolTip(
             self.loc_manager.tr("Settings.Lua.Tooltip.Refresh", "Refresh script lists")
         )
-        self.btn_refresh_luas.clicked.connect(self._refresh_lua_lists)
+        self.btn_refresh_luas.clicked.connect(self._on_refresh_button_clicked)
 
         self._refresh_enable_timer = QTimer(self)
         self._refresh_enable_timer.setSingleShot(True)
         self._refresh_enable_timer.setInterval(500)
-        self._refresh_enable_timer.timeout.connect(self._enable_btn_refresh_luas)
+        self._refresh_enable_timer.timeout.connect(self._on_refresh_anim_timeout)
 
         footer_layout.addWidget(self.btn_open_scripts_folder)
         footer_layout.addStretch()
@@ -279,6 +286,9 @@ class LuaManagerCard(SettingsCard):
         layout.addLayout(lists_container_layout)
         layout.addSpacing(10)
         layout.addLayout(footer_layout)
+
+        self._update_list_heights()
+        self._update_header_counts(False)
 
     def focusable_widgets(self) -> list[QWidget]:
         return [
@@ -294,12 +304,19 @@ class LuaManagerCard(SettingsCard):
 
     def changeEvent(self, event: QEvent) -> None:
         super().changeEvent(event)
-        if event.type() == QEvent.Type.LayoutDirectionChange:
-            self._refresh_lua_lists()
+        if event.type() in (
+            QEvent.Type.LayoutDirectionChange,
+            QEvent.Type.FontChange,
+            QEvent.Type.ApplicationFontChange,
+        ):
+            self._update_list_heights()
+            self.disabled_scripts_list.viewport().update()
+            self.enabled_scripts_list.viewport().update()
 
-    def on_mode_changed(self, mode: "MenuMode") -> None:
+    @Slot(object)
+    def on_mode_changed(self, mode: MenuMode) -> None:
         self.sync_settings_from_disk()
-        self._refresh_lua_lists()
+        self._refresh_lua_lists(animate=False)
 
     def sync_settings_from_disk(self) -> None:
         mode = self.get_mode()
@@ -324,17 +341,8 @@ class LuaManagerCard(SettingsCard):
             default=False,
             settings_file=mode.settings_file,
         )
-        self.auto_reload_toggle.blockSignals(True)
-        self.auto_reload_toggle.setChecked(bool(val))
-        self.auto_reload_toggle.blockSignals(False)
-
-    @Slot(bool)
-    def _on_toggle_focus_changed(self, has_focus: bool) -> None:
-        self.auto_reload_label.setProperty(
-            "toggle_focused", "true" if has_focus else "false"
-        )
-        self.auto_reload_label.style().unpolish(self.auto_reload_label)
-        self.auto_reload_label.style().polish(self.auto_reload_label)
+        with QSignalBlocker(self.auto_reload_toggle):
+            self.auto_reload_toggle.setChecked(bool(val))
 
     @Slot(bool)
     def _on_auto_reload_toggled(self, checked: bool) -> None:
@@ -347,19 +355,21 @@ class LuaManagerCard(SettingsCard):
         )
 
     def _update_list_heights(self) -> None:
-        disabled_count = self.disabled_scripts_list.count()
-        enabled_count = self.enabled_scripts_list.count()
-        visible_rows = min(
-            LUA_LIST_MAX_ROWS,
-            max(LUA_LIST_MIN_ROWS, disabled_count, enabled_count),
+        disabled_count = self.disabled_scripts_list.script_model.rowCount()
+        enabled_count = self.enabled_scripts_list.script_model.rowCount()
+        row_h = max(
+            self.disabled_scripts_list.row_height(),
+            self.enabled_scripts_list.row_height(),
         )
-        target_height = (visible_rows * LUA_ROW_HEIGHT) + LUA_LIST_FRAME_OVERHEAD
+        target_height = calc_lua_list_height(
+            disabled_count, enabled_count, row_height=row_h
+        )
         self.disabled_scripts_list.setFixedHeight(target_height)
         self.enabled_scripts_list.setFixedHeight(target_height)
 
     def _update_header_counts(self, available: bool) -> None:
-        disabled_count = self.disabled_scripts_list.count()
-        enabled_count = self.enabled_scripts_list.count()
+        disabled_count = self.disabled_scripts_list.script_model.rowCount()
+        enabled_count = self.enabled_scripts_list.script_model.rowCount()
         disabled_base = self.loc_manager.tr("Settings.Lua.ListDisabled", "Disabled")
         enabled_base = self.loc_manager.tr("Settings.Lua.ListEnabled", "Enabled")
 
@@ -372,249 +382,218 @@ class LuaManagerCard(SettingsCard):
         self.btn_disable_all_scripts.setEnabled(available and enabled_count > 0)
         self.btn_enable_all_scripts.setEnabled(available and disabled_count > 0)
 
+    @staticmethod
+    def _scan_lua_scripts_worker(
+        mode_key: str,
+        appdata_dir: str,
+        scripts_dir: str,
+        disabled_scripts_dir: str,
+        seq: int,
+    ) -> tuple[str, int, bool, list[str], list[str]]:
+        available = lua_manager.scripts_available(appdata_dir)
+        scripts = (
+            lua_manager.get_scripts(scripts_dir, disabled_scripts_dir)
+            if available
+            else {"enabled": [], "disabled": []}
+        )
+        return (
+            mode_key,
+            seq,
+            available,
+            scripts["disabled"],
+            scripts["enabled"],
+        )
+
     @Slot()
-    def _refresh_lua_lists(self) -> None:
-        self.btn_refresh_luas.start_animation(duration=500)
-        self.btn_refresh_luas.setEnabled(False)
+    def _on_refresh_button_clicked(self) -> None:
+        self._refresh_lua_lists(animate=True)
 
-        try:
-            for lst in (self.disabled_scripts_list, self.enabled_scripts_list):
-                for i in range(lst.count()):
-                    item = lst.item(i)
-                    w = lst.itemWidget(item)
-                    if isinstance(w, LuaScriptItemWidget):
-                        with contextlib.suppress(RuntimeError, TypeError):
-                            w.actionClicked.disconnect()
-                        w.cleanup()
-                    if w is not None:
-                        lst.removeItemWidget(item)
-                        w.deleteLater()
-                lst.clear()
+    @Slot()
+    def _on_refresh_anim_timeout(self) -> None:
+        self._refresh_anim_pending = False
+        self._sync_refresh_button_enabled()
 
-            mode = self.get_mode()
-            available = lua_manager.scripts_available(mode.appdata_dir)
-            if not available:
-                fmt = self.loc_manager.tr(
-                    "Settings.Lua.NoScriptsDir",
-                    "No {0} folder found yet.\nInject and run it once to create it.",
-                )
-                self.lua_hint_label.setText(fmt.format(mode.display_name))
-            self.lua_hint_label.setVisible(not available)
-            self.disabled_scripts_list.setEnabled(available)
-            self.enabled_scripts_list.setEnabled(available)
+    def _sync_refresh_button_enabled(self) -> None:
+        if not self._refresh_anim_pending and not self._refresh_worker_pending:
+            self.btn_refresh_luas.setEnabled(True)
 
-            scripts = (
-                lua_manager.get_scripts(mode.scripts_dir, mode.disabled_scripts_dir)
-                if available
-                else {"enabled": [], "disabled": []}
-            )
+    def _refresh_lua_lists(self, *, animate: bool = True) -> None:
+        mode = self.get_mode()
+        self._refresh_seq += 1
+        seq = self._refresh_seq
+        self._refresh_worker_pending = True
 
-            is_rtl = (
-                self.isRightToLeft()
-                or getattr(self.theme_manager, "is_rtl", False)
-                or (self.loc_manager is not None and self.loc_manager.is_rtl())
-            )
-
-            enable_tooltip = self.loc_manager.tr(
-                "Settings.Lua.Tooltip.Enable", "Enable selected script(s)"
-            )
-            disable_tooltip = self.loc_manager.tr(
-                "Settings.Lua.Tooltip.Disable", "Disable selected script(s)"
-            )
-
-            for script_name in scripts["disabled"]:
-                self._add_script_row(
-                    self.disabled_scripts_list,
-                    script_name,
-                    direction="enable",
-                    tooltip=enable_tooltip,
-                    is_rtl=is_rtl,
-                )
-
-            for script_name in scripts["enabled"]:
-                self._add_script_row(
-                    self.enabled_scripts_list,
-                    script_name,
-                    direction="disable",
-                    tooltip=disable_tooltip,
-                    is_rtl=is_rtl,
-                )
-
-            self._update_header_counts(available)
-            self._update_list_heights()
-        except Exception:
-            logger.exception("Failed to refresh Lua script lists")
-        finally:
+        if animate:
+            self._refresh_anim_pending = True
+            self.btn_refresh_luas.start_animation(duration=500)
+            self.btn_refresh_luas.setEnabled(False)
             self._refresh_enable_timer.start()
 
-    @Slot()
-    def _enable_btn_refresh_luas(self) -> None:
-        self.btn_refresh_luas.setEnabled(True)
-
-    def _add_script_row(
-        self,
-        lst: QListWidget,
-        script_name: str,
-        direction: str,
-        tooltip: str,
-        is_rtl: bool,
-        insert_sorted: bool = False,
-    ) -> None:
-        item = QListWidgetItem()
-        item.setData(Qt.ItemDataRole.UserRole, script_name)
-        item.setSizeHint(QSize(0, LUA_ROW_HEIGHT))
-        widget = LuaScriptItemWidget(
-            script_name=script_name,
-            direction=direction,
-            theme_manager=self.theme_manager,
-            parent=lst,
-            item=item,
-            is_rtl=is_rtl,
-            tooltip=tooltip,
+        started = self.worker_manager.run_exclusive(
+            f"lua_scan_{mode.key}",
+            self._scan_lua_scripts_worker,
+            mode.key,
+            mode.appdata_dir,
+            mode.scripts_dir,
+            mode.disabled_scripts_dir,
+            seq,
+            context=TaskContext(mode_key=mode.key, seq=seq),
+            on_finished=self._on_lua_scan_finished,
+            on_error=self._on_lua_scan_error,
         )
-        if direction == "enable":
-            widget.actionClicked.connect(self._enable_single_script)
-        else:
-            widget.actionClicked.connect(self._disable_single_script)
+        if not started:
+            self._refresh_worker_pending = False
+            self._sync_refresh_button_enabled()
 
-        if insert_sorted:
-            target_idx = lst.count()
-            target_name_lower = script_name.lower()
-            for row in range(lst.count()):
-                existing_item = lst.item(row)
-                existing_name = self._get_item_script_name(existing_item)
-                if target_name_lower < existing_name.lower():
-                    target_idx = row
-                    break
-            lst.insertItem(target_idx, item)
-        else:
-            lst.addItem(item)
-        lst.setItemWidget(item, widget)
+    @Slot(object)
+    def _on_lua_scan_finished(
+        self, result: tuple[str, int, bool, list[str], list[str]]
+    ) -> None:
+        mode_key, seq, available, disabled_scripts, enabled_scripts = result
+        self._refresh_worker_pending = False
+        self._sync_refresh_button_enabled()
 
-    def _get_item_script_name(self, item: QListWidgetItem | None) -> str:
-        if not item:
-            return ""
-        name = item.data(Qt.ItemDataRole.UserRole)
-        return str(name) if name else ""
+        mode = self.get_mode()
+        if seq != self._refresh_seq or mode_key != mode.key:
+            return
 
-    @Slot(QListWidgetItem)
-    def _on_disabled_item_double_clicked(self, item: QListWidgetItem) -> None:
-        name = self._get_item_script_name(item)
-        if name:
-            self._enable_single_script(name)
+        self._scripts_available = available
+        if not available:
+            fmt = self.loc_manager.tr(
+                "Settings.Lua.NoScriptsDir",
+                "The {0} folder hasn't been created yet.\nInject and run YimMenu once to generate it.",
+            )
+            self.lua_hint_label.setText(fmt.format(mode.display_name))
+        self.lua_hint_label.setVisible(not available)
+        self.disabled_scripts_list.setEnabled(available)
+        self.enabled_scripts_list.setEnabled(available)
 
-    @Slot(QListWidgetItem)
-    def _on_enabled_item_double_clicked(self, item: QListWidgetItem) -> None:
-        name = self._get_item_script_name(item)
-        if name:
-            self._disable_single_script(name)
+        self.disabled_scripts_list.set_scripts(disabled_scripts)
+        self.enabled_scripts_list.set_scripts(enabled_scripts)
+        self._update_header_counts(available)
+        self._update_list_heights()
+
+    @Slot(Exception)
+    def _on_lua_scan_error(self, error: Exception) -> None:
+        self._refresh_worker_pending = False
+        self._sync_refresh_button_enabled()
+        logger.error("Failed to refresh Lua script lists: %s", error)
 
     def _transfer_script_between_lists(
         self,
         script_name: str,
-        from_list: QListWidget,
-        to_list: QListWidget,
-        new_direction: str,
+        from_list: LuaScriptListView,
+        to_list: LuaScriptListView,
     ) -> bool:
-        """Transfers an item incrementally between lists without full reconstruction."""
-        for row in range(to_list.count()):
-            existing = to_list.item(row)
-            if self._get_item_script_name(existing).lower() == script_name.lower():
-                return False
-
-        found_row = -1
-        for row in range(from_list.count()):
-            it = from_list.item(row)
-            if self._get_item_script_name(it) == script_name:
-                found_row = row
-                break
-
-        if found_row < 0:
+        """Transfers an item incrementally between models without recreating rows."""
+        if to_list.script_model.index_of(script_name) >= 0:
+            return False
+        if not from_list.script_model.remove_script(script_name):
             return False
 
-        item = from_list.item(found_row)
-        old_widget = from_list.itemWidget(item)
-        if isinstance(old_widget, LuaScriptItemWidget):
-            action_sig = QMetaMethod.fromSignal(old_widget.actionClicked)
-            if old_widget.isSignalConnected(action_sig):
-                with contextlib.suppress(RuntimeError, TypeError):
-                    old_widget.actionClicked.disconnect()
-            old_widget.cleanup()
-        if old_widget is not None:
-            from_list.removeItemWidget(item)
-            old_widget.deleteLater()
-        from_list.takeItem(found_row)
-
-        is_rtl = (
-            self.isRightToLeft()
-            or getattr(self.theme_manager, "is_rtl", False)
-            or (self.loc_manager is not None and self.loc_manager.is_rtl())
+        to_list.script_model.add_script(script_name)
+        available = self._scripts_available or lua_manager.scripts_available(
+            self.get_mode().appdata_dir
         )
-        tooltip = (
-            self.loc_manager.tr(
-                "Settings.Lua.Tooltip.Disable", "Disable selected script(s)"
-            )
-            if new_direction == "disable"
-            else self.loc_manager.tr(
-                "Settings.Lua.Tooltip.Enable", "Enable selected script(s)"
-            )
-        )
-
-        self._add_script_row(
-            to_list,
-            script_name,
-            new_direction,
-            tooltip,
-            is_rtl,
-            insert_sorted=True,
-        )
-        mode = self.get_mode()
-        available = lua_manager.scripts_available(mode.appdata_dir)
         self._update_header_counts(available)
         self._update_list_heights()
         return True
 
-    @Slot(str)
-    def _enable_single_script(self, script_name: str) -> None:
-        if not script_name:
+    @staticmethod
+    def _move_scripts_worker(
+        mode_key: str,
+        scripts_dir: str,
+        disabled_scripts_dir: str,
+        script_names: list[str],
+        *,
+        enable: bool,
+    ) -> tuple[str, bool, list[str], list[str]]:
+        move_fn = lua_manager.enable_script if enable else lua_manager.disable_script
+        moved: list[str] = []
+        failed: list[str] = []
+        for name in script_names:
+            if move_fn(scripts_dir, disabled_scripts_dir, name):
+                moved.append(name)
+            else:
+                failed.append(name)
+        return (mode_key, enable, moved, failed)
+
+    def _start_move_scripts(self, names: Sequence[str], *, enable: bool) -> None:
+        clean_names = [name for name in names if name]
+        if not clean_names:
             return
         mode = self.get_mode()
-        ok = lua_manager.enable_script(
-            mode.scripts_dir, mode.disabled_scripts_dir, script_name
+        self.worker_manager.run_exclusive(
+            f"lua_move_{mode.key}",
+            self._move_scripts_worker,
+            mode.key,
+            mode.scripts_dir,
+            mode.disabled_scripts_dir,
+            clean_names,
+            enable=enable,
+            context=TaskContext(mode_key=mode.key),
+            on_finished=self._on_move_scripts_finished,
+            on_error=self._on_move_scripts_error,
         )
-        if ok:
-            if not self._transfer_script_between_lists(
-                script_name,
-                self.disabled_scripts_list,
-                self.enabled_scripts_list,
-                "disable",
-            ):
-                self._refresh_lua_lists()
-        else:
-            self._refresh_lua_lists()
+
+    @Slot(object)
+    def _on_move_scripts_finished(
+        self, result: tuple[str, bool, list[str], list[str]]
+    ) -> None:
+        mode_key, enable, moved, failed = result
+        if mode_key == self.get_mode().key:
+            from_list = (
+                self.disabled_scripts_list if enable else self.enabled_scripts_list
+            )
+            to_list = (
+                self.enabled_scripts_list if enable else self.disabled_scripts_list
+            )
+            if not failed and len(moved) == 1:
+                if not self._transfer_script_between_lists(
+                    moved[0], from_list, to_list
+                ):
+                    self._refresh_lua_lists(animate=False)
+            else:
+                self._refresh_lua_lists(animate=False)
+
+        if failed:
+            self.notify(
+                self.loc_manager.tr("Common.Error", "Error"),
+                self.loc_manager.tr(
+                    "Settings.Notify.LuaMoveFailed",
+                    "Failed to move Lua script: {0}",
+                ).format(", ".join(failed)),
+                icon_type="error",
+            )
+
+    @Slot(Exception)
+    def _on_move_scripts_error(self, error: Exception) -> None:
+        self._refresh_lua_lists(animate=False)
+        self.notify(
+            self.loc_manager.tr("Common.Error", "Error"),
+            str(error),
+            icon_type="error",
+        )
+
+    @Slot(str)
+    def _enable_single_script(self, script_name: str) -> None:
+        self._start_move_scripts([script_name], enable=True)
 
     @Slot(str)
     def _disable_single_script(self, script_name: str) -> None:
-        if not script_name:
-            return
-        mode = self.get_mode()
-        ok = lua_manager.disable_script(
-            mode.scripts_dir, mode.disabled_scripts_dir, script_name
-        )
-        if ok:
-            if not self._transfer_script_between_lists(
-                script_name,
-                self.enabled_scripts_list,
-                self.disabled_scripts_list,
-                "enable",
-            ):
-                self._refresh_lua_lists()
-        else:
-            self._refresh_lua_lists()
+        self._start_move_scripts([script_name], enable=False)
+
+    @Slot(list)
+    def _enable_selected_scripts_list(self, names: list[str]) -> None:
+        self._start_move_scripts(names, enable=True)
+
+    @Slot(list)
+    def _disable_selected_scripts_list(self, names: list[str]) -> None:
+        self._start_move_scripts(names, enable=False)
 
     @staticmethod
     def _run_bulk_toggle_scripts(
-        mode_key: str, mode: "MenuMode", *, disable: bool
+        mode_key: str, mode: MenuMode, *, disable: bool
     ) -> tuple[str, bool, int]:
         moved = bulk_toggle_scripts(mode, disable=disable)
         return (mode_key, disable, moved)
@@ -630,17 +609,18 @@ class LuaManagerCard(SettingsCard):
             mode_key,
             mode,
             disable=disable,
+            context=TaskContext(mode_key=mode_key),
             on_finished=self._on_bulk_toggle_finished,
             on_error=self._on_bulk_toggle_error,
         )
         if not started:
-            self._refresh_lua_lists()
+            self._refresh_lua_lists(animate=False)
 
     @Slot(object)
     def _on_bulk_toggle_finished(self, result: tuple[str, bool, int]) -> None:
         mode_key, disable, moved = result
         if mode_key == self.get_mode().key:
-            self._refresh_lua_lists()
+            self._refresh_lua_lists(animate=False)
         if moved > 0:
             if disable:
                 msg_key = "Settings.Notify.LuaSafeModeEnabled"
@@ -658,7 +638,7 @@ class LuaManagerCard(SettingsCard):
 
     @Slot(Exception)
     def _on_bulk_toggle_error(self, error: Exception) -> None:
-        self._refresh_lua_lists()
+        self._refresh_lua_lists(animate=False)
         self.notify(
             self.loc_manager.tr("Common.Error", "Error"),
             str(error),
@@ -673,83 +653,18 @@ class LuaManagerCard(SettingsCard):
     def _on_disable_all_scripts_clicked(self) -> None:
         self._start_bulk_toggle(disable=True)
 
-    def _enable_selected_scripts(self) -> None:
-        selected_items = self.disabled_scripts_list.selectedItems()
-        if not selected_items and self.disabled_scripts_list.currentItem():
-            selected_items = [self.disabled_scripts_list.currentItem()]
-        if not selected_items:
-            return
-
-        mode = self.get_mode()
-        names = [
-            self._get_item_script_name(it)
-            for it in selected_items
-            if self._get_item_script_name(it)
-        ]
-        for name in names:
-            lua_manager.enable_script(mode.scripts_dir, mode.disabled_scripts_dir, name)
-        self._refresh_lua_lists()
-
-    def _disable_selected_scripts(self) -> None:
-        selected_items = self.enabled_scripts_list.selectedItems()
-        if not selected_items and self.enabled_scripts_list.currentItem():
-            selected_items = [self.enabled_scripts_list.currentItem()]
-        if not selected_items:
-            return
-
-        mode = self.get_mode()
-        names = [
-            self._get_item_script_name(it)
-            for it in selected_items
-            if self._get_item_script_name(it)
-        ]
-        for name in names:
-            lua_manager.disable_script(
-                mode.scripts_dir, mode.disabled_scripts_dir, name
-            )
-        self._refresh_lua_lists()
-
-    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        if (
-            event.type() == QEvent.Type.KeyPress
-            and isinstance(event, QKeyEvent)
-            and event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter, Qt.Key.Key_Space)
-        ):
-            if watched == self.disabled_scripts_list:
-                self._enable_selected_scripts()
-                return True
-            if watched == self.enabled_scripts_list:
-                self._disable_selected_scripts()
-                return True
-        return super().eventFilter(watched, event)
-
     @Slot()
     def _on_open_scripts_folder_clicked(self) -> None:
         mode = self.get_mode()
         target = mode.scripts_dir
         if not os.path.exists(target):
             target = mode.appdata_dir
-        if os.path.isdir(target):
-            try:
-                os.startfile(target)
-            except OSError as e:
-                self.notify(
-                    self.loc_manager.tr("Common.Error", "Error"),
-                    self.loc_manager.tr(
-                        "Settings.Notify.OpenFolderFailed",
-                        "Could not open folder:\n{0}",
-                    ).format(e),
-                    icon_type="error",
-                )
-        else:
-            self.notify(
-                self.loc_manager.tr("Common.Info", "Information"),
-                self.loc_manager.tr(
-                    "Settings.Notify.FolderMissing",
-                    "Folder does not exist yet:\n{0}",
-                ).format(target),
-            )
+        self._open_local_path(target, is_dir=True)
 
     @Slot()
     def _on_discover_luas_clicked(self) -> None:
-        webbrowser.open("https://github.com/orgs/YimMenu-Lua/repositories")
+        open_external_url("https://github.com/orgs/YimMenu-Lua/repositories")
+
+    def cleanup(self) -> None:
+        self.disabled_scripts_list.cleanup()
+        self.enabled_scripts_list.cleanup()

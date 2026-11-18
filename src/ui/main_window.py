@@ -1,12 +1,15 @@
+# main_window.py - Primary application window coordinating sidebar, pages, and lifecycle.
+from __future__ import annotations
+
 import logging
-import os
 import warnings
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QSize, Qt, QTimer, Signal, Slot
-from PySide6.QtGui import QCloseEvent, QColor
+from PySide6.QtCore import QSignalBlocker, QSize, Qt, QTimer, Slot
+from PySide6.QtGui import QColor, QGuiApplication
 from PySide6.QtWidgets import (
     QAbstractButton,
+    QAbstractItemView,
     QApplication,
     QButtonGroup,
     QFrame,
@@ -14,6 +17,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QScrollArea,
     QVBoxLayout,
     QWidget,
 )
@@ -21,16 +25,18 @@ from PySide6.QtWidgets import (
 from core import menu_modes, update_checker
 from core.config import get_config
 from core.menu_modes import get_mode
-from core.paths import WINDOW_TITLE, resource_path
+from core.paths import WINDOW_TITLE, icon
 from ui.app_bus import get_app_bus
 from ui.pages.download_page import DownloadPage
 from ui.pages.inject_page import InjectPage
 from ui.pages.risk_page import RiskPage
+from ui.pages.settings.base_card import SettingsCard
 from ui.pages.settings_page import SettingsPage
 from ui.styles.tokens import DARK_PALETTE, LIGHT_PALETTE
 from ui.utils import update_app_icon
 from ui.widgets import (
     AboutDialog,
+    AnimatedButton,
     AnimatedStackedWidget,
     NotificationManager,
     SidebarIndicator,
@@ -39,6 +45,8 @@ from ui.widgets import (
 )
 
 if TYPE_CHECKING:
+    from PySide6.QtGui import QCloseEvent
+
     from core.worker_manager import WorkerManager
     from ui.app_bus import AppBus
     from ui.i18n.localization_manager import LocalizationManager
@@ -46,21 +54,27 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+_DEFAULT_WINDOW_WIDTH = 860
+_DEFAULT_WINDOW_HEIGHT = 520
+
+_PAGE_RISKS = 0
+_PAGE_DOWNLOAD = 1
+_PAGE_INJECT = 2
+_PAGE_SETTINGS = 3
+
 
 class MainWindow(QMainWindow):
-    mode_changed = Signal(object)  # emits the new MenuMode
+    """Primary desktop window hosting navigation, active edition mode, and pages."""
 
     def __init__(
         self,
-        theme_manager: "ThemeManager",
-        worker_manager: "WorkerManager",
-        loc_manager: "LocalizationManager",
+        theme_manager: ThemeManager,
+        worker_manager: WorkerManager,
+        loc_manager: LocalizationManager,
         auto_check: bool = True,
-        app_bus: "AppBus | None" = None,
-    ):
+        app_bus: AppBus | None = None,
+    ) -> None:
         super().__init__()
-        self._is_ready_to_show = False
-        self.setWindowOpacity(0.0)
         self.theme_manager = theme_manager
         self.worker_manager = worker_manager
         self.loc_manager = loc_manager
@@ -69,8 +83,13 @@ class MainWindow(QMainWindow):
         self.config.save_failed.connect(self.app_bus.config_save_failed.emit)
         self.app_bus.config_save_failed.connect(self._on_config_save_failed)
         self.current_mode = get_mode(self.config.get_mode_key())
+
+        self._user_toggled_mode = False
+        self._startup_finalized = False
         self._autodetect_message: str | None = None
-        self._maybe_autodetect_edition()
+        should_autodetect = not self.config.get_mode_user_set()
+        self._autodetect_deferred_auto_check = auto_check and should_autodetect
+
         self.notification_manager = NotificationManager(self, self.theme_manager)
 
         self.btn_risks: StatefulButton | None = None
@@ -80,9 +99,12 @@ class MainWindow(QMainWindow):
 
         self.app_bus.navigate_requested.connect(self._on_bus_navigate)
         self.app_bus.notify_requested.connect(self.notification_manager.show)
+        self.app_bus.close_requested.connect(
+            self.close, Qt.ConnectionType.UniqueConnection
+        )
 
         self.setWindowTitle(WINDOW_TITLE)
-        self.setFixedSize(QSize(860, 520))
+        self._apply_clamped_window_size()
 
         self.main_widget = QWidget()
         main_layout = QHBoxLayout(self.main_widget)
@@ -111,7 +133,7 @@ class MainWindow(QMainWindow):
             worker_manager=self.worker_manager,
             loc_manager=self.loc_manager,
             get_mode=self.get_active_mode,
-            auto_check=auto_check,
+            auto_check=auto_check and not should_autodetect,
             app_bus=self.app_bus,
         )
         self.inject_page = InjectPage(
@@ -129,9 +151,9 @@ class MainWindow(QMainWindow):
             app_bus=self.app_bus,
         )
 
-        self.mode_changed.connect(self.download_page.on_mode_changed)
-        self.mode_changed.connect(self.inject_page.on_mode_changed)
-        self.mode_changed.connect(self.settings_page.on_mode_changed)
+        self.app_bus.mode_changed.connect(self.download_page.on_mode_changed)
+        self.app_bus.mode_changed.connect(self.inject_page.on_mode_changed)
+        self.app_bus.mode_changed.connect(self.settings_page.on_mode_changed)
 
         self.content_stack.addWidget(self.risk_page)
         self.content_stack.addWidget(self.download_page)
@@ -143,19 +165,32 @@ class MainWindow(QMainWindow):
             self._on_injection_active_changed
         )
 
-        # Cards get real elevation from a soft drop shadow in the light theme
-        # (Qt QSS has no box-shadow). Reapply whenever the theme changes.
         self.theme_manager.themeChanged.connect(self._apply_card_shadows)
         self._apply_card_shadows(self.theme_manager.current_theme)
-        self.theme_manager.themeChanged.connect(self._on_theme_changed_update_icon)
-        self._on_theme_changed_update_icon(self.theme_manager.current_theme)
+        self.on_system_color_scheme_changed()
 
         self.loc_manager.layout_direction_changed.connect(
             self._on_layout_direction_changed
         )
 
-    @Slot(object)
-    def _on_layout_direction_changed(self, new_direction: Qt.LayoutDirection):
+        if should_autodetect:
+            self._maybe_autodetect_edition()
+
+    def _apply_clamped_window_size(self) -> None:
+        """Sizes the window to 860x520 clamped against the active screen geometry."""
+        screen = self.screen() or QGuiApplication.primaryScreen()
+        target_w = _DEFAULT_WINDOW_WIDTH
+        target_h = _DEFAULT_WINDOW_HEIGHT
+        if screen is not None:
+            avail = screen.availableGeometry()
+            if avail.width() > 0:
+                target_w = min(target_w, avail.width())
+            if avail.height() > 0:
+                target_h = min(target_h, avail.height())
+        self.setFixedSize(QSize(target_w, target_h))
+
+    @Slot(Qt.LayoutDirection)
+    def _on_layout_direction_changed(self, new_direction: Qt.LayoutDirection) -> None:
         """Synchronizes global layout direction and theme overrides on language changes."""
         if QApplication.layoutDirection() != new_direction:
             QApplication.setLayoutDirection(new_direction)
@@ -169,32 +204,48 @@ class MainWindow(QMainWindow):
             self.sidebar_indicator.sync_to_current()
             self.sidebar_indicator.update()
 
+    @staticmethod
+    def _card_supports_drop_shadow(card: QFrame) -> bool:
+        """Exclude scrolling cards or cards with animated widgets/lists from expensive shadows."""
+        parent = card.parentWidget()
+        while parent is not None:
+            if parent.objectName() == "ScrollContainer" or isinstance(
+                parent, QScrollArea
+            ):
+                return False
+            parent = parent.parentWidget()
+        return not (
+            card.findChildren(AnimatedButton)
+            or card.findChildren(QAbstractItemView)
+            or card.findChildren(ToggleSwitch)
+        )
+
     @Slot(str)
-    def _apply_card_shadows(self, theme: str):
-        """Gives every card a soft drop shadow in the light theme, where flat
-        light fills lack depth. In the dark theme the shadow would be invisible
-        on the near-black surface, so it is disabled; Qt bypasses a disabled
-        effect entirely, so the card and its animations render at no cost. The
-        effect is created once per card; afterwards only its enabled flag is
-        toggled."""
+    def _apply_card_shadows(self, theme: str) -> None:
+        """Applies light-theme elevation only to static standalone CardFrames."""
+        enable_light = theme == "light"
         for card in self.findChildren(QFrame):
             if card.objectName() != "CardFrame":
                 continue
-            effect = card.graphicsEffect()
-            if not isinstance(effect, QGraphicsDropShadowEffect):
-                effect = QGraphicsDropShadowEffect(card)
-                effect.setBlurRadius(24)
-                effect.setOffset(0, 4)
-                effect.setColor(QColor(60, 70, 90, 40))
-                card.setGraphicsEffect(effect)
-            effect.setEnabled(theme == "light")
+            existing = card.graphicsEffect()
+            if not self._card_supports_drop_shadow(card):
+                if isinstance(existing, QGraphicsDropShadowEffect):
+                    existing.setEnabled(False)
+                continue
+            if not isinstance(existing, QGraphicsDropShadowEffect):
+                existing = QGraphicsDropShadowEffect(card)
+                existing.setBlurRadius(24)
+                existing.setOffset(0, 4)
+                existing.setColor(QColor(60, 70, 90, 40))
+                card.setGraphicsEffect(existing)
+            existing.setEnabled(enable_light)
 
     @Slot()
-    def show_when_ready(self):
-        """Signals that the app is initialized and triggers the first paint."""
-        self._is_ready_to_show = True
+    def finalize_startup_ui(self) -> None:
+        """Synchronizes post-show indicator geometry and flushes deferred startup toasts."""
+        self._startup_finalized = True
         focused = QApplication.focusWidget()
-        if focused:
+        if focused is not None:
             focused.clearFocus()
         if hasattr(self, "sidebar_indicator"):
             self.sidebar_indicator.sync_to_current()
@@ -203,33 +254,28 @@ class MainWindow(QMainWindow):
         self.update()
 
         if self._autodetect_message:
-            self.notification_manager.show(
-                self.loc_manager.tr("Common.Info", "Information"),
-                self._autodetect_message,
-                icon_type="info",
-                duration=8000,
-            )
+            self._show_autodetect_toast(self._autodetect_message)
             self._autodetect_message = None
 
-    def paintEvent(self, event):
-        """Called every time the window needs to be repainted."""
-        super().paintEvent(event)
+    def _show_autodetect_toast(self, message: str) -> None:
+        self.notification_manager.show(
+            self.loc_manager.tr("Common.Info", "Information"),
+            message,
+            icon_type="info",
+            duration=8000,
+        )
 
-        if self._is_ready_to_show and self.windowOpacity() == 0.0:
-            self.setWindowOpacity(1.0)
-
-    def setup_sidebar(self, layout: QVBoxLayout):
+    def setup_sidebar(self, layout: QVBoxLayout) -> None:
         self.button_group = QButtonGroup(self)
         self.button_group.setExclusive(True)
-        self.button_group.buttonClicked.connect(self._on_sidebar_button_clicked)
+        self.button_group.idClicked.connect(self._on_sidebar_button_clicked)
 
         sidebar_parent = layout.parentWidget()
-        if sidebar_parent:
+        if sidebar_parent is not None:
             self.sidebar_indicator = SidebarIndicator(
                 sidebar_parent, self.theme_manager
             )
             self.sidebar_indicator.lower()
-            self.button_group.buttonClicked.connect(self._on_sidebar_indicator_move)
 
         sidebar_colors = {
             "color_normal": (DARK_PALETTE.text_muted, LIGHT_PALETTE.text_muted),
@@ -240,9 +286,7 @@ class MainWindow(QMainWindow):
         btn_risks = StatefulButton(
             f"  {self.loc_manager.tr('Sidebar.Risks')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(
-                os.path.join("assets", "icons", "triangle-alert.svg")
-            ),
+            icon_path=icon("triangle-alert.svg"),
             **sidebar_colors,
         )
         btn_risks.setCheckable(True)
@@ -252,26 +296,22 @@ class MainWindow(QMainWindow):
                 "Sidebar.Tooltip.Risks", "Show important warnings and information"
             )
         )
-        # Kept as an attribute so pages can navigate here programmatically
-        # (e.g. the "How to disable" action on a BattlEye injection warning).
         self.btn_risks = btn_risks
 
         btn_download = StatefulButton(
             f"  {self.loc_manager.tr('Sidebar.Download')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(os.path.join("assets", "icons", "download.svg")),
+            icon_path=icon("download.svg"),
             **sidebar_colors,
         )
         btn_download.setCheckable(True)
         btn_download.setObjectName("SidebarButton")
-        # Kept as an attribute so other pages can navigate here programmatically
-        # (e.g. the "Re-download DLL" action on an injection error).
         self.btn_download = btn_download
 
         btn_inject = StatefulButton(
             f"  {self.loc_manager.tr('Sidebar.Inject')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(os.path.join("assets", "icons", "syringe.svg")),
+            icon_path=icon("syringe.svg"),
             **sidebar_colors,
         )
         btn_inject.setCheckable(True)
@@ -281,21 +321,21 @@ class MainWindow(QMainWindow):
         btn_settings = StatefulButton(
             f"  {self.loc_manager.tr('Sidebar.Settings')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(os.path.join("assets", "icons", "settings.svg")),
+            icon_path=icon("settings.svg"),
             **sidebar_colors,
         )
         btn_settings.setCheckable(True)
         btn_settings.setObjectName("SidebarButton")
         self.btn_settings = btn_settings
 
-        layout.addWidget(btn_risks)
-        self.button_group.addButton(btn_risks)
-        layout.addWidget(btn_download)
-        self.button_group.addButton(btn_download)
-        layout.addWidget(btn_inject)
-        self.button_group.addButton(btn_inject)
-        layout.addWidget(btn_settings)
-        self.button_group.addButton(btn_settings)
+        for btn, page_id in (
+            (btn_risks, _PAGE_RISKS),
+            (btn_download, _PAGE_DOWNLOAD),
+            (btn_inject, _PAGE_INJECT),
+            (btn_settings, _PAGE_SETTINGS),
+        ):
+            layout.addWidget(btn)
+            self.button_group.addButton(btn, page_id)
         layout.addStretch()
 
         self._setup_mode_switch(layout)
@@ -331,7 +371,7 @@ class MainWindow(QMainWindow):
         btn_settings.clicked.connect(self._show_settings_page)
 
     @Slot()
-    def show_about_dialog(self):
+    def show_about_dialog(self) -> None:
         """Displays the modal About and Open Source Licenses dialog."""
         dialog = AboutDialog(
             theme_manager=self.theme_manager,
@@ -341,29 +381,22 @@ class MainWindow(QMainWindow):
         dialog.exec()
 
     @Slot()
-    def show_download_page(self):
-        """Navigate to the Download page as if the sidebar button was clicked,
-        so the page switch, the selected-button highlight and its icon all stay
-        in sync. Used by the 'Re-download DLL' action on injection errors."""
+    def show_download_page(self) -> None:
         if self.btn_download is not None:
             self.btn_download.click()
 
     @Slot()
-    def show_risks_page(self):
-        """Navigate to the Risks page (which explains how to disable BattlEye),
-        keeping the sidebar selection in sync."""
+    def show_risks_page(self) -> None:
         if self.btn_risks is not None:
             self.btn_risks.click()
 
     @Slot()
-    def show_inject_page(self):
-        """Navigate to the Inject page keeping sidebar selection in sync."""
+    def show_inject_page(self) -> None:
         if self.btn_inject is not None:
             self.btn_inject.click()
 
     @Slot()
-    def show_settings_page(self):
-        """Navigate to the Settings page keeping sidebar selection in sync."""
+    def show_settings_page(self) -> None:
         if self.btn_settings is not None:
             self.btn_settings.click()
 
@@ -380,7 +413,7 @@ class MainWindow(QMainWindow):
         elif target in ("settings", "preferences"):
             self.show_settings_page()
 
-    def _setup_mode_switch(self, layout: QVBoxLayout):
+    def _setup_mode_switch(self, layout: QVBoxLayout) -> None:
         """Builds the Legacy/Enhanced edition switch at the bottom of the sidebar."""
         mode_frame = QFrame()
         mode_layout = QHBoxLayout(mode_frame)
@@ -413,86 +446,130 @@ class MainWindow(QMainWindow):
 
         layout.addWidget(mode_frame)
 
-        self.mode_toggle.blockSignals(True)
-        self.mode_toggle.setChecked(self.current_mode.key == "enhanced")
-        self.mode_toggle.blockSignals(False)
+        with QSignalBlocker(self.mode_toggle):
+            self.mode_toggle.setChecked(self.current_mode.key == "enhanced")
         self._update_mode_labels()
 
         self.mode_toggle.toggled.connect(self._on_mode_toggled)
-        # Label colours depend on the theme, and inline styles do not restyle
-        # automatically, so refresh them whenever the theme changes.
         self.theme_manager.themeChanged.connect(
             self._on_theme_changed_update_mode_labels
         )
 
     @Slot(str)
-    def _on_theme_changed_update_mode_labels(self, _theme: str | None = None):
+    def _on_theme_changed_update_mode_labels(self, _theme: str | None = None) -> None:
         self._update_mode_labels()
 
-    def _update_mode_labels(self):
-        """Highlights the active edition using dynamic property selectors so
-        stylesheets define colors without runtime inline setStyleSheet overhead."""
+    def _update_mode_labels(self) -> None:
+        """Highlights the active edition using dynamic property selectors."""
         is_enhanced = self.current_mode.key == "enhanced"
         for label, active in (
             (self.mode_legacy_label, not is_enhanced),
             (self.mode_enhanced_label, is_enhanced),
         ):
-            label.setProperty("active", "true" if active else "false")
-            label.style().unpolish(label)
-            label.style().polish(label)
+            SettingsCard._refresh_dynamic_property(
+                label, "active", "true" if active else "false"
+            )
 
     @Slot(bool)
-    def _on_injection_active_changed(self, active: bool):
+    def _on_injection_active_changed(self, active: bool) -> None:
         """Locks the edition switch while an injection is in flight."""
         self.mode_toggle.setEnabled(not active)
 
     @Slot(bool)
-    def _on_mode_toggled(self, checked: bool):
-        """Persists the new mode and notifies all pages."""
+    def _on_mode_toggled(self, checked: bool) -> None:
+        """Persists the new mode with rollback on write failure and notifies pages."""
         key = "enhanced" if checked else "legacy"
         if self.inject_page.is_injecting():
             logger.warning("Blocked edition switch while an injection is running.")
-            self.mode_toggle.blockSignals(True)
-            self.mode_toggle.setChecked(self.current_mode.key == "enhanced")
-            self.mode_toggle.blockSignals(False)
+            with QSignalBlocker(self.mode_toggle):
+                self.mode_toggle.setChecked(self.current_mode.key == "enhanced")
             return
-        # A manual toggle is an explicit choice: stop auto-detecting from now on.
-        self.config.set("mode_user_set", True)
+
+        self._user_toggled_mode = True
+        if not self.config.get_mode_user_set():
+            self.config.set("mode_user_set", True)
         if key == self.current_mode.key:
             return
+
+        if not self.config.set("mode", key):
+            with QSignalBlocker(self.mode_toggle):
+                self.mode_toggle.setChecked(self.current_mode.key == "enhanced")
+            return
+
         self.current_mode = get_mode(key)
-        self.config.set("mode", key)
         self._update_mode_labels()
         logger.info(f"Mode switched to: {self.current_mode.display_name}")
-        self.mode_changed.emit(self.current_mode)
         self.app_bus.mode_changed.emit(self.current_mode)
 
-    def _maybe_autodetect_edition(self):
-        """On first run (before the user has ever picked an edition), select the
-        installed edition automatically so most users never touch the toggle.
-        Runs synchronously — it is only a couple of fast registry reads."""
-        if self.config.get_mode_user_set():
-            return
+    @staticmethod
+    def _detect_installed_modes_worker() -> list[str]:
         try:
-            detected = menu_modes.detect_installed_modes()
+            return menu_modes.detect_installed_modes()
         except OSError as e:
             logger.warning(f"Edition auto-detection failed: {e}")
-            return
+            return []
 
-        if len(detected) == 1 and detected[0] != self.current_mode.key:
-            new_mode = get_mode(detected[0])
-            logger.info(
-                f"Auto-detected {new_mode.display_name}; selecting it automatically."
-            )
-            self.current_mode = new_mode
-            self.config.set("mode", new_mode.key)
-            self._autodetect_message = self.loc_manager.tr(
-                "Sidebar.Mode.AutoDetected",
-                "Detected {0} — selected it automatically.\n"
-                "Use the sidebar switch to change it.",
-            ).format(new_mode.display_name)
-        elif len(detected) > 1:
-            logger.info("Both GTA V editions detected; keeping the saved mode.")
+    def _maybe_autodetect_edition(self) -> None:
+        """Runs first-run edition detection asynchronously without blocking UI startup."""
+        if self.config.get_mode_user_set():
+            return
+        started = self.worker_manager.run_exclusive(
+            "autodetect_edition",
+            self._detect_installed_modes_worker,
+            on_finished=self._on_autodetect_finished,
+            on_error=self._on_autodetect_error,
+        )
+        if not started and self._autodetect_deferred_auto_check:
+            self._autodetect_deferred_auto_check = False
+            self.download_page.trigger_update_check()
+
+    @Slot(object)
+    def _on_autodetect_finished(self, detected: object) -> None:
+        trigger_check = self._autodetect_deferred_auto_check
+        self._autodetect_deferred_auto_check = False
+
+        if (
+            not self._user_toggled_mode
+            and not self.config.get_mode_user_set()
+            and not self.inject_page.is_injecting()
+            and isinstance(detected, (list, tuple))
+        ):
+            if len(detected) == 1 and isinstance(detected[0], str):
+                detected_key = detected[0]
+                if detected_key != self.current_mode.key and self.config.set(
+                    "mode", detected_key
+                ):
+                    new_mode = get_mode(detected_key)
+                    logger.info(
+                        f"Auto-detected {new_mode.display_name}; selecting it automatically."
+                    )
+                    self.current_mode = new_mode
+                    with QSignalBlocker(self.mode_toggle):
+                        self.mode_toggle.setChecked(self.current_mode.key == "enhanced")
+                    self._update_mode_labels()
+                    self.app_bus.mode_changed.emit(self.current_mode)
+
+                    msg = self.loc_manager.tr(
+                        "Sidebar.Mode.AutoDetected",
+                        "Detected {0} — selected it automatically.\n"
+                        "Use the sidebar switch to change it.",
+                    ).format(new_mode.display_name)
+                    if self._startup_finalized:
+                        self._show_autodetect_toast(msg)
+                    else:
+                        self._autodetect_message = msg
+            elif len(detected) > 1:
+                logger.info("Both GTA V editions detected; keeping the saved mode.")
+
+        if trigger_check:
+            self.download_page.trigger_update_check()
+
+    @Slot(Exception)
+    def _on_autodetect_error(self, error: Exception) -> None:
+        logger.warning(f"Edition auto-detection worker failed: {error}")
+        if self._autodetect_deferred_auto_check:
+            self._autodetect_deferred_auto_check = False
+            self.download_page.trigger_update_check()
 
     @Slot(str, str)
     def _on_config_save_failed(self, key_path: str, error_msg: str) -> None:
@@ -506,23 +583,21 @@ class MainWindow(QMainWindow):
             icon_type="error",
         )
 
-    def get_active_mode(self):
+    def get_active_mode(self) -> menu_modes.MenuMode:
         return self.current_mode
 
-    @Slot()
-    def _on_sidebar_button_clicked(self) -> None:
-        QTimer.singleShot(0, self._update_sidebar_icons)
+    @Slot(int)
+    def _on_sidebar_button_clicked(self, button_id: int) -> None:
+        QTimer.singleShot(0, self, self._update_sidebar_icons)
+        btn = self.button_group.button(button_id)
+        if hasattr(self, "sidebar_indicator") and isinstance(btn, QAbstractButton):
+            self.sidebar_indicator.move_to_button(btn, animate=True)
 
     @Slot()
     def _update_sidebar_icons(self) -> None:
         for b in self.button_group.buttons():
             if isinstance(b, StatefulButton):
                 b.updateIcon()
-
-    @Slot(object)
-    def _on_sidebar_indicator_move(self, btn: object) -> None:
-        if hasattr(self, "sidebar_indicator") and isinstance(btn, QAbstractButton):
-            self.sidebar_indicator.move_to_button(btn, animate=True)
 
     @Slot()
     def _show_risk_page(self) -> None:
@@ -540,39 +615,38 @@ class MainWindow(QMainWindow):
     def _show_settings_page(self) -> None:
         self.content_stack.setCurrentWidget(self.settings_page)
 
-    @Slot(str)
-    def _on_theme_changed_update_icon(self, theme: str) -> None:
-        app = QApplication.instance()
-        if isinstance(app, QApplication):
-            update_app_icon(app, self, theme=theme)
-
     @Slot()
     def on_system_color_scheme_changed(self) -> None:
         app = QApplication.instance()
         if isinstance(app, QApplication):
             update_app_icon(app, self, theme=self.theme_manager.current_theme)
 
-    def closeEvent(self, event: QCloseEvent):
+    def closeEvent(self, event: QCloseEvent) -> None:
         """Cleanly handle application window closing."""
         logger.info("MainWindow closeEvent received; shutting down background workers.")
+        self.settings_page.appearance_card.flush_pending_language_change(notify=False)
+        self.settings_page.lua_card.cleanup()
+
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)
             try:
                 self.config.save_failed.disconnect(self.app_bus.config_save_failed.emit)
             except (RuntimeError, TypeError):
                 pass
-            try:
-                self.app_bus.config_save_failed.disconnect(self._on_config_save_failed)
-            except (RuntimeError, TypeError):
-                pass
-            try:
-                self.app_bus.navigate_requested.disconnect(self._on_bus_navigate)
-            except (RuntimeError, TypeError):
-                pass
-            try:
-                self.app_bus.notify_requested.disconnect(self.notification_manager.show)
-            except (RuntimeError, TypeError):
-                pass
+            for sig, slot in (
+                (self.app_bus.config_save_failed, self._on_config_save_failed),
+                (self.app_bus.navigate_requested, self._on_bus_navigate),
+                (self.app_bus.notify_requested, self.notification_manager.show),
+                (self.app_bus.close_requested, self.close),
+                (self.app_bus.mode_changed, self.download_page.on_mode_changed),
+                (self.app_bus.mode_changed, self.inject_page.on_mode_changed),
+                (self.app_bus.mode_changed, self.settings_page.on_mode_changed),
+            ):
+                try:
+                    sig.disconnect(slot)
+                except (RuntimeError, TypeError):
+                    pass
+
         if not self.worker_manager.cleanup(timeout_ms=1000):
             logger.warning(
                 "WorkerManager did not finish all background tasks within closeEvent budget."

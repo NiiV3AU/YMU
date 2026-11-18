@@ -1,16 +1,21 @@
 # release_service.py
 
 import abc
+import copy
 import hashlib
 import json
 import logging
 import os
 import re
+import tempfile
 import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Protocol, runtime_checkable
+from datetime import UTC
+from email.utils import parsedate_to_datetime
+from typing import Any, Protocol, runtime_checkable
+from urllib.parse import urlparse
 
 import requests
 
@@ -52,8 +57,8 @@ class RateLimitException(Exception):
     def __init__(self, message: str, reset_timestamp: int | None = None):
         super().__init__(message)
         self.reset_timestamp = reset_timestamp
-        if reset_timestamp:
-            self.wait_minutes = max(1, int((reset_timestamp - time.time()) / 60))
+        if reset_timestamp is not None and reset_timestamp > 0:
+            self.wait_minutes = max(1, int((reset_timestamp - time.time() + 59) // 60))
         else:
             self.wait_minutes = None
 
@@ -70,7 +75,7 @@ CACHE_TTL_SECONDS = 300.0  # 5 minutes
 def _read_cache() -> dict:
     global _in_memory_cache
     if _in_memory_cache is not None:
-        return _in_memory_cache.copy()
+        return copy.deepcopy(_in_memory_cache)
 
     if not os.path.exists(YMU_CACHE_FILE_PATH):
         _in_memory_cache = {}
@@ -79,7 +84,7 @@ def _read_cache() -> dict:
         with open(YMU_CACHE_FILE_PATH, encoding="utf-8") as f:
             data = json.load(f)
             _in_memory_cache = data if isinstance(data, dict) else {}
-            return _in_memory_cache.copy()
+            return copy.deepcopy(_in_memory_cache)
     except (json.JSONDecodeError, OSError, UnicodeDecodeError) as e:
         logger.warning(f"Failed to read API cache: {e}")
         _in_memory_cache = {}
@@ -88,17 +93,29 @@ def _read_cache() -> dict:
 
 def _write_cache(cache_data: dict) -> None:
     global _in_memory_cache
-    _in_memory_cache = cache_data.copy()
-    tmp_path = YMU_CACHE_FILE_PATH + ".tmp"
+    cache_dir = os.path.dirname(os.path.abspath(YMU_CACHE_FILE_PATH))
+    tmp_path: str | None = None
     try:
-        os.makedirs(os.path.dirname(YMU_CACHE_FILE_PATH), exist_ok=True)
-        with open(tmp_path, "w", encoding="utf-8") as f:
+        os.makedirs(cache_dir, exist_ok=True)
+        with tempfile.NamedTemporaryFile(
+            mode="w",
+            encoding="utf-8",
+            dir=cache_dir,
+            prefix=f".{os.path.basename(YMU_CACHE_FILE_PATH)}.",
+            suffix=".tmp",
+            delete=False,
+        ) as f:
+            tmp_path = f.name
             json.dump(cache_data, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(tmp_path, YMU_CACHE_FILE_PATH)
-    except OSError as e:
+        tmp_path = None
+        _in_memory_cache = copy.deepcopy(cache_data)
+    except (OSError, TypeError, ValueError) as e:
         logger.warning(f"Failed to write API cache: {e}")
     finally:
-        if os.path.exists(tmp_path):
+        if tmp_path is not None:
             try:
                 os.remove(tmp_path)
             except OSError:
@@ -231,6 +248,61 @@ def extract_checksum_from_release(text: str | None) -> str | None:
     return None
 
 
+def _is_https_url(url: str) -> bool:
+    if not isinstance(url, str) or not url:
+        return False
+    parsed = urlparse(url.strip())
+    return parsed.scheme.lower() == "https" and bool(parsed.netloc)
+
+
+def _get_header_ci(headers: Any, name: str) -> str | None:
+    if headers is None:
+        return None
+    val = headers.get(name)
+    if isinstance(val, str):
+        return val
+    lower_name = name.lower()
+    try:
+        for k, v in headers.items():
+            if isinstance(k, str) and k.lower() == lower_name and isinstance(v, str):
+                return v
+    except (AttributeError, TypeError):
+        pass
+    return None
+
+
+def _parse_rate_limit_reset(headers: Any) -> int | None:
+    reset_raw = _get_header_ci(headers, "X-RateLimit-Reset")
+    if reset_raw and reset_raw.strip().isdigit():
+        return int(reset_raw.strip())
+    retry_after = _get_header_ci(headers, "Retry-After")
+    if retry_after:
+        stripped = retry_after.strip()
+        try:
+            seconds = float(stripped)
+            if seconds >= 0:
+                return int(time.time() + seconds)
+        except ValueError:
+            pass
+        try:
+            dt = parsedate_to_datetime(stripped)
+            if dt.tzinfo is None:
+                dt = dt.replace(tzinfo=UTC)
+            return int(dt.timestamp())
+        except (TypeError, ValueError):
+            pass
+    return None
+
+
+def extract_checksum_from_asset(asset: dict) -> str | None:
+    """Extracts a SHA-256 checksum from a GitHub release asset's native `digest` field."""
+    raw_digest = asset.get("digest")
+    if not isinstance(raw_digest, str):
+        return None
+    match = re.fullmatch(r"sha256:([a-fA-F0-9]{64})", raw_digest.strip())
+    return match.group(1).lower() if match else None
+
+
 class GitHubAPIProvider(ReleaseProvider):
     """Implementation of the ReleaseProvider that uses the GitHub API with persistent ETag caching."""
 
@@ -260,8 +332,10 @@ class GitHubAPIProvider(ReleaseProvider):
         :param force_refresh: If True, bypasses disk caching and ETag validation.
         :param cancel_event: Optional cooperative cancellation token.
         :return: A ReleaseData object or None if no release exists.
-        :raises RateLimitException: If GitHub API returns HTTP 403 with rate limit exceeded.
-        :raises requests.RequestException: If network communication fails.
+        :raises RateLimitException: If GitHub API returns HTTP 403/429 rate limit exceeded.
+        :raises SecurityException: If GitHub API returns a non-HTTPS release download URL.
+        :raises requests.RequestException: If network communication or HTTP status fails.
+        :raises ValueError: If response JSON payload cannot be decoded or is invalid.
         """
         cached_data, cached_etag, is_fresh = get_cached_release(self.repository)
 
@@ -280,7 +354,18 @@ class GitHubAPIProvider(ReleaseProvider):
                 timeout=10,
                 cancel_event=cancel_event,
             )
+        except RuntimeError:
+            if cancel_event is not None and cancel_event.is_set():
+                logger.info(
+                    f"Release check for {self.repository} cancelled cooperatively."
+                )
+                return None
+            raise
+        except requests.exceptions.RequestException as e:
+            logger.error(f"A network error occurred: {e}")
+            raise
 
+        try:
             # 304 Not Modified: Cache is still valid! Doesn't count toward rate limits.
             if response.status_code == 304 and cached_data is not None:
                 logger.info(
@@ -289,28 +374,38 @@ class GitHubAPIProvider(ReleaseProvider):
                 touch_cached_release(self.repository)
                 return cached_data
 
-            # 403 Forbidden / Rate limit check
-            if response.status_code == 403:
-                remaining = response.headers.get("X-RateLimit-Remaining")
-                reset_raw = response.headers.get("X-RateLimit-Reset")
-                reset_time = (
-                    int(reset_raw) if reset_raw and reset_raw.isdigit() else None
-                )
+            # 429 Too Many Requests / 403 Forbidden rate limit check
+            is_rate_limit = False
+            if response.status_code == 429:
+                is_rate_limit = True
+            elif response.status_code == 403:
+                remaining = _get_header_ci(response.headers, "X-RateLimit-Remaining")
+                retry_after = _get_header_ci(response.headers, "Retry-After")
+                body_text = response.text if isinstance(response.text, str) else ""
+                if (
+                    remaining == "0"
+                    or retry_after is not None
+                    or "rate limit" in body_text.lower()
+                ):
+                    is_rate_limit = True
 
-                if remaining == "0" or "rate limit" in response.text.lower():
-                    wait_min = (
-                        max(1, int((reset_time - time.time()) / 60))
-                        if reset_time
-                        else None
-                    )
-                    wait_msg = f" Resets in {wait_min} min." if wait_min else ""
+            if is_rate_limit:
+                reset_time = _parse_rate_limit_reset(response.headers)
+                rate_exc = RateLimitException(
+                    "GitHub API rate limit exceeded.",
+                    reset_timestamp=reset_time,
+                )
+                if rate_exc.wait_minutes is not None:
                     raise RateLimitException(
-                        f"GitHub API rate limit exceeded.{wait_msg}",
+                        f"GitHub API rate limit exceeded. Resets in {rate_exc.wait_minutes} min.",
                         reset_timestamp=reset_time,
                     )
+                raise rate_exc
 
             response.raise_for_status()
             data = response.json()
+            if not isinstance(data, dict):
+                raise ValueError("GitHub API returned non-object JSON payload.")
 
             version_tag = data.get("tag_name")
             release_notes = data.get("body", "No release notes available.")
@@ -318,29 +413,24 @@ class GitHubAPIProvider(ReleaseProvider):
 
             download_url = None
             asset_name = None
+            asset_digest = None
 
             if self.asset_extension:
                 for asset in assets:
+                    if not isinstance(asset, dict):
+                        continue
                     if (
-                        asset.get("name", "")
+                        str(asset.get("name", ""))
                         .lower()
                         .endswith(self.asset_extension.lower())
                     ):
                         download_url = asset.get("browser_download_url")
                         asset_name = asset.get("name")
+                        asset_digest = extract_checksum_from_asset(asset)
                         break
             else:
                 download_url = data.get("html_url", "")
                 asset_name = version_tag or "release"
-
-            checksum = extract_checksum_from_release(release_notes)
-
-            if checksum is None and self.asset_extension:
-                logger.warning(
-                    f"No SHA256 checksum found in the release notes for "
-                    f"'{version_tag}' ({self.api_url}). Integrity cannot be "
-                    f"verified and up-to-date state cannot be confirmed."
-                )
 
             if version_tag is None or (
                 self.asset_extension and (download_url is None or asset_name is None)
@@ -350,6 +440,28 @@ class GitHubAPIProvider(ReleaseProvider):
                 )
                 return None
 
+            if (self.asset_extension or download_url) and not _is_https_url(
+                str(download_url or "")
+            ):
+                raise SecurityException(
+                    f"Rejected non-HTTPS release download URL: {download_url!r}"
+                )
+
+            notes_checksum = extract_checksum_from_release(release_notes)
+            if asset_digest and notes_checksum and asset_digest != notes_checksum:
+                logger.warning(
+                    "GitHub asset digest differs from release notes checksum for '%s'; preferring asset digest.",
+                    version_tag,
+                )
+            checksum = asset_digest or notes_checksum
+
+            if checksum is None and self.asset_extension:
+                logger.warning(
+                    f"No SHA256 checksum found in the release notes or asset digest for "
+                    f"'{version_tag}' ({self.api_url}). Integrity cannot be "
+                    f"verified and up-to-date state cannot be confirmed."
+                )
+
             release_obj = ReleaseData(
                 version_tag=version_tag,
                 download_url=download_url or "",
@@ -358,30 +470,19 @@ class GitHubAPIProvider(ReleaseProvider):
                 asset_name=asset_name or "",
             )
 
-            etag = response.headers.get("ETag")
+            etag = _get_header_ci(response.headers, "ETag")
             save_cached_release(self.repository, release_obj, etag)
             return release_obj
-
-        except RateLimitException:
+        except (RateLimitException, SecurityException):
             raise
-        except RuntimeError:
-            if cancel_event is not None and cancel_event.is_set():
-                logger.info(
-                    f"Release check for {self.repository} cancelled cooperatively."
-                )
-                return None
-            logger.exception(
-                "An unexpected error occurred while fetching release data."
-            )
-            return None
         except requests.exceptions.RequestException as e:
-            logger.error(f"A network error occurred: {e}")
-            return None
-        except Exception:
-            logger.exception(
-                "An unexpected error occurred while fetching release data."
-            )
-            return None
+            logger.error(f"An HTTP error occurred while fetching release data: {e}")
+            raise
+        except (ValueError, TypeError) as e:
+            logger.error(f"Failed to parse GitHub release payload: {e}")
+            raise
+        finally:
+            response.close()
 
 
 def get_local_sha256(dll_path: str) -> str | None:
@@ -391,11 +492,8 @@ def get_local_sha256(dll_path: str) -> str | None:
     """
     if os.path.isfile(dll_path):
         try:
-            sha256_hash = hashlib.sha256()
             with open(dll_path, "rb") as f:
-                for byte_block in iter(lambda: f.read(4096), b""):
-                    sha256_hash.update(byte_block)
-            checksum = sha256_hash.hexdigest()
+                checksum = hashlib.file_digest(f, "sha256").hexdigest()
             logger.debug(f"Calculated local checksum for {dll_path}: {checksum}")
             return checksum
         except OSError as e:
@@ -437,10 +535,17 @@ def download_and_verify_release(
         )
         return (False, False)
 
-    safe_name = raw_name
+    if not _is_https_url(release_data.download_url):
+        logger.error(
+            f"Unsafe or non-HTTPS download URL rejected: {release_data.download_url!r}"
+        )
+        return (False, False)
 
+    safe_name = raw_name
     download_path = os.path.join(YMU_DLL_DIR, safe_name)
-    tmp_path = download_path + ".tmp"
+    download_dir = os.path.dirname(os.path.abspath(download_path))
+    tmp_path: str | None = None
+
     try:
         headers = {"User-Agent": USER_AGENT}
         response = http_get(
@@ -450,25 +555,34 @@ def download_and_verify_release(
             headers=headers,
             cancel_event=cancel_event,
         )
+        stream_hasher = hashlib.sha256()
         try:
             response.raise_for_status()
 
+            cl_header = _get_header_ci(response.headers, "Content-Length")
             try:
-                cl_header = (
-                    response.headers.get("Content-Length")
-                    or response.headers.get("content-length")
-                    or 0
-                )
-                total_size = int(cl_header)
+                total_size = int(cl_header) if cl_header is not None else 0
             except (ValueError, TypeError):
                 total_size = 0
+
+            raw_encoding = _get_header_ci(response.headers, "Content-Encoding")
+            content_encoding = raw_encoding.strip().lower() if raw_encoding else ""
+            is_compressed = bool(content_encoding and content_encoding != "identity")
+
             downloaded_size = 0
             last_percentage = -1
             start_time = time.monotonic()
 
-            os.makedirs(os.path.dirname(download_path), exist_ok=True)
+            os.makedirs(download_dir, exist_ok=True)
 
-            with open(tmp_path, "wb") as f:
+            with tempfile.NamedTemporaryFile(
+                mode="wb",
+                dir=download_dir,
+                prefix=f".{safe_name}.",
+                suffix=".tmp",
+                delete=False,
+            ) as f:
+                tmp_path = f.name
                 for chunk in response.iter_content(chunk_size=8192):
                     if cancel_event and cancel_event.is_set():
                         logger.info(
@@ -479,7 +593,10 @@ def download_and_verify_release(
                         raise requests.exceptions.ReadTimeout(
                             "Download exceeded 120s deadline"
                         )
+                    if not chunk:
+                        continue
                     f.write(chunk)
+                    stream_hasher.update(chunk)
                     downloaded_size += len(chunk)
                     if total_size > 0 and progress_signal is not None:
                         percentage = min(
@@ -488,23 +605,18 @@ def download_and_verify_release(
                         if percentage != last_percentage:
                             last_percentage = percentage
                             if isinstance(progress_signal, SupportsEmit):
-                                progress_signal.emit(percentage)
+                                try:
+                                    progress_signal.emit(percentage)
+                                except RuntimeError:
+                                    pass
                             else:
                                 progress_signal(percentage)
 
-            if total_size > 0 and downloaded_size < int(total_size * 0.999):
-                calculated_hash = (
-                    get_local_sha256(tmp_path) if release_data.checksum else None
+            if total_size > 0 and not is_compressed and downloaded_size != total_size:
+                logger.error(
+                    f"Download incomplete for '{safe_name}': received {downloaded_size} of {total_size} bytes."
                 )
-                if not (
-                    release_data.checksum
-                    and calculated_hash
-                    and calculated_hash.lower() == release_data.checksum.lower()
-                ):
-                    logger.error(
-                        f"Download incomplete for '{safe_name}': received {downloaded_size} of {total_size} bytes."
-                    )
-                    return (False, False)
+                return (False, False)
 
             if downloaded_size == 0 or (
                 total_size <= 0
@@ -523,15 +635,12 @@ def download_and_verify_release(
         is_verified = False
         if release_data.checksum:
             logger.info("Verifying file integrity...")
-            calculated_checksum = get_local_sha256(tmp_path)
+            calculated_checksum = stream_hasher.hexdigest()
 
             logger.debug(f"  Expected checksum: {release_data.checksum}")
             logger.debug(f"  Calculated checksum: {calculated_checksum}")
 
-            if (
-                calculated_checksum
-                and calculated_checksum.lower() == release_data.checksum.lower()
-            ):
+            if calculated_checksum.lower() == release_data.checksum.lower():
                 logger.info("Integrity check successful!")
                 is_verified = True
             else:
@@ -541,8 +650,10 @@ def download_and_verify_release(
         else:
             logger.warning("No remote checksum provided. Skipping integrity check.")
 
+        assert tmp_path is not None
         try:
             os.replace(tmp_path, download_path)
+            tmp_path = None
         except PermissionError as e:
             winerror = getattr(e, "winerror", None)
             if winerror in (5, 32):
@@ -566,6 +677,9 @@ def download_and_verify_release(
             return (False, False)
         raise
     except requests.exceptions.RequestException as e:
+        if cancel_event is not None and cancel_event.is_set():
+            logger.info(f"Download of '{safe_name}' cancelled cooperatively.")
+            return (False, False)
         logger.error(f"Error downloading the file: {e}")
         return (False, False)
     except FileLockedException:
@@ -577,7 +691,7 @@ def download_and_verify_release(
         logger.critical(f"SECURITY WARNING: {e}")
         return (False, False)
     finally:
-        if os.path.exists(tmp_path):
+        if tmp_path is not None:
             try:
                 os.remove(tmp_path)
             except OSError:

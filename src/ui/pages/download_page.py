@@ -4,6 +4,7 @@ import os
 import threading
 from typing import TYPE_CHECKING
 
+import requests
 from PySide6.QtCore import QObject, QSize, Qt, QTimer, Slot
 from PySide6.QtGui import QShowEvent
 from PySide6.QtWidgets import (
@@ -18,13 +19,18 @@ from PySide6.QtWidgets import (
 from core import release_service
 from core.config import get_config
 from core.menu_modes import MenuMode
-from core.models import ContextualError, DownloadTaskResult, UpdateCheckResult
-from core.paths import YMU_DLL_DIR, resource_path
+from core.models import (
+    ContextualError,
+    DownloadTaskResult,
+    TaskContext,
+    UpdateCheckResult,
+)
+from core.paths import YMU_DLL_DIR, icon
+from ui.app_bus import get_app_bus
 from ui.styles.tokens import DARK_PALETTE, LIGHT_PALETTE
 from ui.utils import play_success_sound
 from ui.widgets.buttons import AnimatedButton, StatefulButton
 from ui.widgets.dialogs import InfoDialog
-from ui.widgets.notifications import NotificationManager
 
 if TYPE_CHECKING:
     from core.worker_manager import WorkerManager
@@ -68,11 +74,11 @@ class DownloadPage(QWidget):
         self.worker_manager = worker_manager
         self.loc_manager = loc_manager
         self.get_mode = get_mode
-        self.app_bus = app_bus
+        self.app_bus = app_bus or get_app_bus()
 
         # latest_release_data is set only on the GUI thread from the last matching check.
         self.latest_release_data = None
-        self._check_seq: int = 0
+        self._check_seq: dict[str, int] = {}
         self._active_downloads: dict[str, tuple[str, int]] = {}
         self._progress_relays: dict[str, _DownloadProgressRelay] = {}
 
@@ -81,7 +87,7 @@ class DownloadPage(QWidget):
         self.info_button = StatefulButton(
             "",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(os.path.join("assets", "icons", "circle-help.svg")),
+            icon_path=icon("circle-help.svg"),
             color_normal=(DARK_PALETTE.text_muted, LIGHT_PALETTE.text_muted),
             color_hover=(DARK_PALETTE.text_primary, LIGHT_PALETTE.text_primary),
         )
@@ -94,6 +100,7 @@ class DownloadPage(QWidget):
         self.info_button.setIconSize(QSize(20, 20))
 
         self.channel_label = QLabel(self.get_mode().display_name)
+        self.channel_label.setTextFormat(Qt.TextFormat.PlainText)
         self.channel_label.setObjectName("SettingsTitle")
         self.channel_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.channel_label.setToolTip(
@@ -107,6 +114,7 @@ class DownloadPage(QWidget):
                 "Download.Status.Initial", "Select a channel to check for updates."
             )
         )
+        self.status_label.setTextFormat(Qt.TextFormat.PlainText)
         self.status_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.status_label.setWordWrap(True)
         self.status_label.setMaximumWidth(580)
@@ -197,9 +205,10 @@ class DownloadPage(QWidget):
     def trigger_update_check(self):
         """Starts the update check for the currently selected channel."""
         mode = self.get_mode()
-        if mode.key in self._active_downloads:
+        mode_key = mode.key
+        if mode_key in self._active_downloads:
             logger.info(
-                f"Download in progress for '{mode.key}'; skipping update check."
+                f"Download in progress for '{mode_key}'; skipping update check."
             )
             return
 
@@ -215,39 +224,37 @@ class DownloadPage(QWidget):
 
         provider = release_service.GitHubAPIProvider(repository=mode.repo)
         local_dll_path = os.path.join(YMU_DLL_DIR, mode.dll_name)
-        prev_seq = self._check_seq
-        self._check_seq += 1
-        seq = self._check_seq
+        prev_seq = self._check_seq.get(mode_key, 0)
+        seq = prev_seq + 1
+        self._check_seq[mode_key] = seq
 
         started = self.worker_manager.run_exclusive(
-            f"update_check_{mode.key}",
+            f"update_check_{mode_key}",
             self._update_check_logic,
             provider,
             mode.repo,
             local_dll_path,
-            mode.key,
+            mode_key,
             seq,
+            context=TaskContext(mode_key=mode_key, seq=seq),
             pass_cancel_event=True,
             on_finished=self._handle_update_check_result,
             on_error=self._handle_worker_error,
         )
         if not started:
-            self._check_seq = prev_seq
+            self._check_seq[mode_key] = prev_seq
             logger.info(
-                f"Update check for '{mode.key}' already in progress; skipping duplicate."
+                f"Update check for '{mode_key}' already in progress; skipping duplicate."
             )
 
     def _notify(self, title: str, message: str, **kwargs):
-        if self.app_bus is not None:
-            self.app_bus.notify(title, message, **kwargs)
-            return
-        win = self.window()
-        mgr = getattr(win, "notification_manager", None)
-        if isinstance(mgr, NotificationManager):
-            mgr.show(title, message, **kwargs)
+        self.app_bus.notify(title, message, **kwargs)
 
     @Slot(int)
-    def update_download_progress(self, percentage: int, mode_key: str | None = None):
+    @Slot(int, str)
+    def update_download_progress(
+        self, percentage: int, mode_key: str | None = None
+    ) -> None:
         if mode_key is not None:
             if mode_key in self._active_downloads:
                 asset_name, _ = self._active_downloads[mode_key]
@@ -352,9 +359,10 @@ class DownloadPage(QWidget):
         else:
             mode_key, status, release_data, seq = result
 
-        if seq != self._check_seq:
+        current_seq = self._check_seq.get(mode_key, 0)
+        if seq != current_seq:
             logger.info(
-                f"Discarding stale check result with sequence {seq}; current sequence is {self._check_seq}."
+                f"Discarding stale check result for '{mode_key}' with sequence {seq}; current sequence is {current_seq}."
             )
             return
         # Discard a check whose edition is no longer selected (the user toggled
@@ -416,11 +424,13 @@ class DownloadPage(QWidget):
         err_seq = getattr(error, "seq", None)
         err_mode_key = getattr(error, "mode_key", None)
         if err_seq is None:
-            self._clear_download_tracking(err_mode_key)
-        if err_seq is not None and err_seq != self._check_seq:
+            self._clear_download_tracking(err_mode_key or self.get_mode().key)
+        seq_mode_key = err_mode_key or self.get_mode().key
+        current_seq = self._check_seq.get(seq_mode_key, 0)
+        if err_seq is not None and err_seq != current_seq:
             logger.info(
-                f"Discarding stale download error with sequence {err_seq}; "
-                f"current sequence is {self._check_seq}."
+                f"Discarding stale download error for '{seq_mode_key}' with sequence {err_seq}; "
+                f"current sequence is {current_seq}."
             )
             return
         if err_mode_key and err_mode_key != self.get_mode().key:
@@ -442,18 +452,36 @@ class DownloadPage(QWidget):
         )
         self.download_button.setEnabled(True)
 
-        if (
-            isinstance(actual_error, release_service.RateLimitException)
-            and actual_error.wait_minutes
-        ):
-            err_msg = self.loc_manager.tr(
-                "Download.Error.RateLimited",
-                "GitHub API rate limit reached. Please try again in {0} minutes.",
-            ).format(actual_error.wait_minutes)
+        if isinstance(actual_error, release_service.RateLimitException):
+            if actual_error.wait_minutes:
+                err_msg = self.loc_manager.tr(
+                    "Download.Error.RateLimited",
+                    "GitHub API rate limit reached. Please try again in {0} minutes.",
+                ).format(actual_error.wait_minutes)
+            else:
+                err_msg = self.loc_manager.tr(
+                    "Download.Error.RateLimitedGeneric",
+                    "GitHub API rate limit reached. Please try again later.",
+                )
         elif isinstance(actual_error, release_service.FileLockedException):
             err_msg = self.loc_manager.tr(
                 "Download.Error.FileLocked",
                 "YimMenu.dll is currently in use by GTA V or another process. Please close GTA V and try again.",
+            )
+        elif isinstance(actual_error, release_service.SecurityException):
+            err_msg = self.loc_manager.tr(
+                "Download.Error.SecurityError",
+                "Security verification failed: {0}",
+            ).format(actual_error)
+        elif isinstance(actual_error, requests.RequestException):
+            err_msg = self.loc_manager.tr(
+                "Download.Error.NetworkError",
+                "Network error while contacting GitHub. Please check your internet connection and try again.",
+            )
+        elif isinstance(actual_error, ValueError):
+            err_msg = self.loc_manager.tr(
+                "Download.Error.InvalidResponse",
+                "Received an invalid response from GitHub. Please try again later.",
             )
         else:
             err_msg = f"{self.loc_manager.tr('Download.Notify.CheckFailed', 'Failed to check for updates')}: {actual_error}"
@@ -524,17 +552,28 @@ class DownloadPage(QWidget):
         self._active_downloads[mode_key] = (release_data.asset_name, 0)
         relay = _DownloadProgressRelay(self, mode_key)
         self._progress_relays[mode_key] = relay
-        started = self.worker_manager.run_exclusive(
-            f"download_{mode_key}",
-            self._download_logic,
-            release_data,
-            mode_key,
-            pass_progress=True,
-            pass_cancel_event=True,
-            on_finished=self._handle_download_result,
-            on_error=self._handle_worker_error,
-            on_progress=relay.on_progress,
-        )
+        try:
+            started = self.worker_manager.run_exclusive(
+                f"download_{mode_key}",
+                self._download_logic,
+                release_data,
+                mode_key,
+                context=TaskContext(mode_key=mode_key),
+                pass_progress=True,
+                pass_cancel_event=True,
+                on_finished=self._handle_download_result,
+                on_error=self._handle_worker_error,
+                on_progress=relay.on_progress,
+            )
+        except Exception:
+            self._clear_download_tracking(mode_key)
+            self.download_button.reset_progress()
+            self.download_button.setEnabled(True)
+            self.is_download_ready = True
+            self.download_button.setText(
+                self.loc_manager.tr("Download.Btn.Update", "Update")
+            )
+            raise
         if not started:
             self._clear_download_tracking(mode_key)
             self.download_button.reset_progress()
@@ -572,9 +611,11 @@ class DownloadPage(QWidget):
         elif isinstance(result, tuple) and len(result) == 3:
             raw_key, success, is_verified = result
             if not isinstance(raw_key, str):
+                self._clear_download_tracking(self.get_mode().key)
                 return
             mode_key = raw_key
         else:
+            self._clear_download_tracking(self.get_mode().key)
             return
 
         self._clear_download_tracking(mode_key)
@@ -619,7 +660,7 @@ class DownloadPage(QWidget):
             )
 
             self._pending_uptodate_mode_key = mode_key
-            QTimer.singleShot(400, self._on_download_success_timer)
+            QTimer.singleShot(400, self, self._on_download_success_timer)
         else:
             self.download_button.reset_progress()
             self._notify(

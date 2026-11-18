@@ -2,6 +2,7 @@
 
 import ctypes
 import logging
+import os
 import sys
 import time
 from collections.abc import Callable
@@ -17,10 +18,12 @@ from core.win32.api import (
     PROCESSENTRY32W,
     STILL_ACTIVE,
     SW_RESTORE,
+    SW_SHOW,
     SYNCHRONIZE,
     TH32CS_SNAPPROCESS,
     WAIT_OBJECT_0,
     WAIT_TIMEOUT,
+    WNDENUMPROC,
     get_last_win32_error,
     kernel32,
     set_last_win32_error,
@@ -104,7 +107,13 @@ def pid_exists(pid: int) -> bool:
         exit_code = wintypes.DWORD()
         if kernel32.GetExitCodeProcess(h_proc, ctypes.byref(exit_code)):
             return exit_code.value == STILL_ACTIVE
-        return True
+        logger.debug(
+            "pid_exists(%s): WaitForSingleObject=%s and GetExitCodeProcess failed (winerror=%s); assuming dead.",
+            pid,
+            res,
+            get_last_win32_error(),
+        )
+        return False
 
 
 def is_process_running(pid: int) -> bool:
@@ -164,6 +173,50 @@ def is_battleye_running(
     return False
 
 
+def _is_ymu_qt_window(hwnd: int) -> bool:
+    """Verify a window handle belongs to a Qt top-level window of another process."""
+    if not hwnd:
+        return False
+    class_buf = ctypes.create_unicode_buffer(64)
+    class_len = user32.GetClassNameW(hwnd, class_buf, len(class_buf))
+    if not class_len or not class_buf.value.startswith("Qt"):
+        return False
+    pid = wintypes.DWORD(0)
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    return pid.value != os.getpid()
+
+
+def _find_existing_instance_window(window_title: str) -> int:
+    """Locate an existing YMU Qt window by title without matching unrelated apps."""
+    hwnd = user32.FindWindowW(None, window_title)
+    if not hwnd:
+        return 0
+    if _is_ymu_qt_window(hwnd):
+        return int(hwnd)
+
+    matched_hwnd = 0
+
+    @WNDENUMPROC
+    def _enum_cb(candidate: int, _lparam: int) -> bool:
+        nonlocal matched_hwnd
+        if not _is_ymu_qt_window(candidate):
+            return True
+        text_len = user32.GetWindowTextLengthW(candidate)
+        if text_len <= 0:
+            return True
+        text_buf = ctypes.create_unicode_buffer(text_len + 1)
+        if (
+            user32.GetWindowTextW(candidate, text_buf, len(text_buf))
+            and text_buf.value == window_title
+        ):
+            matched_hwnd = candidate
+            return False
+        return True
+
+    user32.EnumWindows(_enum_cb, 0)
+    return matched_hwnd
+
+
 def acquire_single_instance_mutex(window_title: str) -> int | None:
     """Ensures only a single instance of YMU runs using a Win32 Mutex.
 
@@ -180,12 +233,18 @@ def acquire_single_instance_mutex(window_title: str) -> int | None:
             pid_idx = sys.argv.index("--wait-for-pid") + 1
             if pid_idx < len(sys.argv):
                 old_pid = int(sys.argv[pid_idx])
-                h_proc = kernel32.OpenProcess(SYNCHRONIZE, False, old_pid)
-                if h_proc:
-                    with WinHandle(h_proc):
-                        kernel32.WaitForSingleObject(h_proc, 10000)
-                else:
-                    time.sleep(0.05)
+                if old_pid > 0:
+                    h_proc = kernel32.OpenProcess(SYNCHRONIZE, False, old_pid)
+                    if h_proc:
+                        with WinHandle(h_proc):
+                            wait_res = kernel32.WaitForSingleObject(h_proc, 10000)
+                            if wait_res == WAIT_TIMEOUT:
+                                logger.warning(
+                                    "Timed out waiting for previous PID %s to exit.",
+                                    old_pid,
+                                )
+                    else:
+                        time.sleep(0.05)
         except (ValueError, OSError, AttributeError) as e:
             logger.debug(f"Error waiting for old PID: {e}")
 
@@ -196,17 +255,20 @@ def acquire_single_instance_mutex(window_title: str) -> int | None:
             set_last_win32_error(0)
             h_mutex = kernel32.CreateMutexW(None, False, MUTEX_NAME)
             err = get_last_win32_error()
-            if not h_mutex:
+            if not h_mutex or h_mutex in (-1, INVALID_HANDLE_VALUE):
                 raise OSError(f"CreateMutexW failed (winerror={err})")
             if err != ERROR_ALREADY_EXISTS:
                 return h_mutex
-            kernel32.CloseHandle(h_mutex)
+            WinHandle(h_mutex).close()
             if is_restart and attempt < max_attempts - 1:
                 time.sleep(0.1)
 
-        hwnd = user32.FindWindowW(None, window_title)
+        hwnd = _find_existing_instance_window(window_title)
         if hwnd:
-            user32.ShowWindow(hwnd, SW_RESTORE)
+            if user32.IsIconic(hwnd):
+                user32.ShowWindow(hwnd, SW_RESTORE)
+            else:
+                user32.ShowWindow(hwnd, SW_SHOW)
             user32.SetForegroundWindow(hwnd)
             sys.exit(0)
         elif is_restart:
@@ -238,4 +300,3 @@ def acquire_single_instance_mutex(window_title: str) -> int | None:
         except Exception:
             pass
         sys.exit(1)
-    return None

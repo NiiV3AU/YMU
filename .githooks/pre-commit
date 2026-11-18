@@ -47,6 +47,18 @@ if command -v uv >/dev/null 2>&1; then
         uv run pyrefly check
         fail=1
     fi
+    if command -v clang-format >/dev/null 2>&1; then
+        if ! clang-format --dry-run --Werror native/_ymu_inject.c >/dev/null 2>&1; then
+            echo "pre-commit: clang-format failed for native/_ymu_inject.c"
+            clang-format --dry-run --Werror native/_ymu_inject.c
+            fail=1
+        fi
+    fi
+    if ! c_out=$(uv run python -c "import shutil, subprocess, sys, tempfile; d = tempfile.mkdtemp(); r = subprocess.run([sys.executable, 'setup.py', 'build_ext', '--force', '--build-lib', d, '--build-temp', d], capture_output=True, text=True); shutil.rmtree(d, ignore_errors=True); sys.stdout.write(r.stdout); sys.stderr.write(r.stderr); raise SystemExit(r.returncode)" 2>&1); then
+        echo "pre-commit: strict C compile/analyze (setup.py build_ext) failed"
+        printf '%s\n' "$c_out"
+        fail=1
+    fi
 else
     echo "pre-commit: uv not found, refusing to commit without checks"
     fail=1

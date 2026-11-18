@@ -96,7 +96,11 @@
       },
       "Error": {
         "RateLimited": "GitHub API rate limit reached. Please try again in {0} minutes.",
-        "FileLocked": "YimMenu.dll is currently in use by GTA V or another process. Please close GTA V and try again."
+        "FileLocked": "YimMenu.dll is currently in use by GTA V or another process. Please close GTA V and try again.",
+        "RateLimitedGeneric": "GitHub API rate limit reached. Please try again later.",
+        "SecurityError": "Security verification failed: {0}",
+        "NetworkError": "Network error while contacting GitHub. Please check your internet connection and try again.",
+        "InvalidResponse": "Received an invalid response from GitHub. Please try again later."
       }
     },
     "Inject": {
@@ -262,7 +266,8 @@
         "LuaSafeModeDisabled": "{0} script(s) re-enabled.",
         "SettingWriteFailed": "Failed to save setting to settings.json.",
         "FileMissing": "File does not exist yet:\n{0}",
-        "OpenFolderFailed": "Could not open folder:\n{0}"
+        "OpenFolderFailed": "Could not open folder:\n{0}",
+        "LuaMoveFailed": "Could not move script(s):\n{0}"
       },
       "Notice": {
         "LegacyOnly": "Only available in YimMenu Legacy"
@@ -429,7 +434,11 @@
       },
       "Error": {
         "RateLimited": "GitHub API-Limit erreicht. Bitte in {0} Minuten erneut versuchen.",
-        "FileLocked": "YimMenu.dll wird derzeit von GTA V oder einem anderen Prozess verwendet. Bitte schließe GTA V und versuche es erneut."
+        "FileLocked": "YimMenu.dll wird derzeit von GTA V oder einem anderen Prozess verwendet. Bitte schließe GTA V und versuche es erneut.",
+        "RateLimitedGeneric": "GitHub API-Limit erreicht. Bitte versuche es später erneut.",
+        "SecurityError": "Sicherheitsprüfung fehlgeschlagen: {0}",
+        "NetworkError": "Netzwerkfehler beim Verbinden mit GitHub. Bitte prüfe deine Internetverbindung und versuche es erneut.",
+        "InvalidResponse": "Ungültige Antwort von GitHub erhalten. Bitte versuche es später erneut."
       }
     },
     "Inject": {
@@ -595,7 +604,8 @@
         "LuaSafeModeDisabled": "{0} Skript(e) wieder aktiviert.",
         "SettingWriteFailed": "Einstellung konnte nicht in settings.json gespeichert werden.",
         "FileMissing": "Datei existiert noch nicht:\n{0}",
-        "OpenFolderFailed": "Ordner konnte nicht geöffnet werden:\n{0}"
+        "OpenFolderFailed": "Ordner konnte nicht geöffnet werden:\n{0}",
+        "LuaMoveFailed": "Skript(e) konnten nicht verschoben werden:\n{0}"
       },
       "Notice": {
         "LegacyOnly": "Nur in YimMenu Legacy verfügbar"
@@ -762,7 +772,11 @@
       },
       "Error": {
         "RateLimited": "GitHub API-limiet bereikt. Probeer het over {0} minuten opnieuw.",
-        "FileLocked": "YimMenu.dll is momenteel in gebruik door GTA V of een ander proces. Sluit GTA V en probeer het opnieuw."
+        "FileLocked": "YimMenu.dll is momenteel in gebruik door GTA V of een ander proces. Sluit GTA V en probeer het opnieuw.",
+        "RateLimitedGeneric": "GitHub API-limiet bereikt. Probeer het later opnieuw.",
+        "SecurityError": "Beveiligingscontrole mislukt: {0}",
+        "NetworkError": "Netwerkfout bij het verbinden met GitHub. Controleer je internetverbinding en probeer het opnieuw.",
+        "InvalidResponse": "Ongeldig antwoord ontvangen van GitHub. Probeer het later opnieuw."
       }
     },
     "Inject": {
@@ -928,7 +942,8 @@
         "LuaSafeModeDisabled": "{0} script(s) opnieuw ingeschakeld.",
         "SettingWriteFailed": "Failed to save setting to settings.json.",
         "FileMissing": "File does not exist yet:\n{0}",
-        "OpenFolderFailed": "Could not open folder:\n{0}"
+        "OpenFolderFailed": "Could not open folder:\n{0}",
+        "LuaMoveFailed": "Kan script(s) niet verplaatsen:\n{0}"
       },
       "Paths": {
         "AutoDetect": "Automatisch gedetecteerd",
@@ -1095,7 +1110,11 @@
       },
       "Error": {
         "RateLimited": "Limite de l'API GitHub atteinte. Réessaie dans {0} minutes.",
-        "FileLocked": "YimMenu.dll est actuellement utilisé par GTA V ou un autre processus. Ferme GTA V et réessaie."
+        "FileLocked": "YimMenu.dll est actuellement utilisé par GTA V ou un autre processus. Ferme GTA V et réessaie.",
+        "RateLimitedGeneric": "Limite de l'API GitHub atteinte. Réessaie plus tard.",
+        "SecurityError": "Échec de la vérification de sécurité : {0}",
+        "NetworkError": "Erreur réseau lors de la connexion à GitHub. Vérifie ta connexion Internet et réessaie.",
+        "InvalidResponse": "Réponse invalide reçue de GitHub. Réessaie plus tard."
       }
     },
     "Inject": {
@@ -1261,7 +1280,8 @@
         "LuaSafeModeDisabled": "{0} script(s) réactivé(s).",
         "SettingWriteFailed": "Failed to save setting to settings.json.",
         "FileMissing": "File does not exist yet:\n{0}",
-        "OpenFolderFailed": "Could not open folder:\n{0}"
+        "OpenFolderFailed": "Could not open folder:\n{0}",
+        "LuaMoveFailed": "Impossible de déplacer le(s) script(s) :\n{0}"
       },
       "Paths": {
         "AutoDetect": "Détecté automatiquement",
@@ -1428,7 +1448,11 @@
       },
       "Error": {
         "RateLimited": "Límite de la API de GitHub alcanzado. Inténtalo de nuevo en {0} minutos.",
-        "FileLocked": "YimMenu.dll está actualmente en uso por GTA V u otro proceso. Cierra GTA V e inténtalo de nuevo."
+        "FileLocked": "YimMenu.dll está actualmente en uso por GTA V u otro proceso. Cierra GTA V e inténtalo de nuevo.",
+        "RateLimitedGeneric": "Límite de la API de GitHub alcanzado. Inténtalo de nuevo más tarde.",
+        "SecurityError": "Error en la verificación de seguridad: {0}",
+        "NetworkError": "Error de red al conectar con GitHub. Comprueba tu conexión a Internet e inténtalo de nuevo.",
+        "InvalidResponse": "Se recibió una respuesta no válida de GitHub. Inténtalo de nuevo más tarde."
       }
     },
     "Inject": {
@@ -1594,7 +1618,8 @@
         "LuaSafeModeDisabled": "{0} script(s) reactivado(s).",
         "SettingWriteFailed": "Failed to save setting to settings.json.",
         "FileMissing": "File does not exist yet:\n{0}",
-        "OpenFolderFailed": "Could not open folder:\n{0}"
+        "OpenFolderFailed": "Could not open folder:\n{0}",
+        "LuaMoveFailed": "No se pudieron mover los scripts:\n{0}"
       },
       "Paths": {
         "AutoDetect": "Detectado automáticamente",
@@ -1761,7 +1786,11 @@
       },
       "Error": {
         "RateLimited": "Limite de taxa da API do GitHub atingido. Tente novamente em {0} minutos.",
-        "FileLocked": "YimMenu.dll está atualmente em uso pelo GTA V ou outro processo. Feche o GTA V e tente novamente."
+        "FileLocked": "YimMenu.dll está atualmente em uso pelo GTA V ou outro processo. Feche o GTA V e tente novamente.",
+        "RateLimitedGeneric": "Limite de taxa da API do GitHub atingido. Tente novamente mais tarde.",
+        "SecurityError": "Falha na verificação de segurança: {0}",
+        "NetworkError": "Erro de rede ao conectar ao GitHub. Verifique sua conexão com a internet e tente novamente.",
+        "InvalidResponse": "Resposta inválida recebida do GitHub. Tente novamente mais tarde."
       }
     },
     "Inject": {
@@ -1927,7 +1956,8 @@
         "LuaSafeModeDisabled": "{0} script(s) reativado(s).",
         "SettingWriteFailed": "Failed to save setting to settings.json.",
         "FileMissing": "File does not exist yet:\n{0}",
-        "OpenFolderFailed": "Could not open folder:\n{0}"
+        "OpenFolderFailed": "Could not open folder:\n{0}",
+        "LuaMoveFailed": "Não foi possível mover o(s) script(s):\n{0}"
       },
       "Paths": {
         "AutoDetect": "Detectado automaticamente",
@@ -2094,7 +2124,11 @@
       },
       "Error": {
         "RateLimited": "Osiągnięto limit zapytań API GitHub. Spróbuj ponownie za {0} minut.",
-        "FileLocked": "Plik YimMenu.dll jest obecnie używany przez GTA V lub inny proces. Zamknij GTA V i spróbuj ponownie."
+        "FileLocked": "Plik YimMenu.dll jest obecnie używany przez GTA V lub inny proces. Zamknij GTA V i spróbuj ponownie.",
+        "RateLimitedGeneric": "Osiągnięto limit zapytań API GitHub. Spróbuj ponownie później.",
+        "SecurityError": "Weryfikacja zabezpieczeń nie powiodła się: {0}",
+        "NetworkError": "Błąd sieci podczas łączenia z GitHub. Sprawdź połączenie z internetem i spróbuj ponownie.",
+        "InvalidResponse": "Otrzymano nieprawidłową odpowiedź z GitHub. Spróbuj ponownie później."
       }
     },
     "Inject": {
@@ -2260,7 +2294,8 @@
         "LuaSafeModeDisabled": "{0} skrypt(ów) ponownie włączono.",
         "SettingWriteFailed": "Failed to save setting to settings.json.",
         "FileMissing": "File does not exist yet:\n{0}",
-        "OpenFolderFailed": "Could not open folder:\n{0}"
+        "OpenFolderFailed": "Could not open folder:\n{0}",
+        "LuaMoveFailed": "Nie udało się przenieść skryptu(-ów):\n{0}"
       },
       "Paths": {
         "AutoDetect": "Wykryto automatycznie",
@@ -2427,7 +2462,11 @@
       },
       "Error": {
         "RateLimited": "Достигнут лимит запросов GitHub API. Попробуй снова через {0} мин.",
-        "FileLocked": "YimMenu.dll сейчас используется GTA V или другим процессом. Закрой GTA V и попробуй снова."
+        "FileLocked": "YimMenu.dll сейчас используется GTA V или другим процессом. Закрой GTA V и попробуй снова.",
+        "RateLimitedGeneric": "Достигнут лимит запросов GitHub API. Попробуй снова позже.",
+        "SecurityError": "Ошибка проверки безопасности: {0}",
+        "NetworkError": "Сетевая ошибка при обращении к GitHub. Проверь подключение к интернету и попробуй снова.",
+        "InvalidResponse": "Получен некорректный ответ от GitHub. Попробуй снова позже."
       }
     },
     "Inject": {
@@ -2593,7 +2632,8 @@
         "LuaSafeModeDisabled": "{0} скрипт(ов) снова включено.",
         "SettingWriteFailed": "Failed to save setting to settings.json.",
         "FileMissing": "File does not exist yet:\n{0}",
-        "OpenFolderFailed": "Could not open folder:\n{0}"
+        "OpenFolderFailed": "Could not open folder:\n{0}",
+        "LuaMoveFailed": "Не удалось переместить скрипт(ы):\n{0}"
       },
       "Paths": {
         "AutoDetect": "Определено автоматически",
@@ -2760,7 +2800,11 @@
       },
       "Error": {
         "RateLimited": "Досягнуто ліміту запитів GitHub API. Спробуй знову через {0} хв.",
-        "FileLocked": "YimMenu.dll наразі використовується GTA V або іншим процесом. Будь ласка, закрий GTA V і спробуй знову."
+        "FileLocked": "YimMenu.dll наразі використовується GTA V або іншим процесом. Будь ласка, закрий GTA V і спробуй знову.",
+        "RateLimitedGeneric": "Досягнуто ліміту запитів GitHub API. Спробуй знову пізніше.",
+        "SecurityError": "Помилка перевірки безпеки: {0}",
+        "NetworkError": "Помилка мережі під час звернення до GitHub. Перевір підключення до інтернету і спробуй знову.",
+        "InvalidResponse": "Отримано некоректну відповідь від GitHub. Спробуй знову пізніше."
       }
     },
     "Inject": {
@@ -2926,7 +2970,8 @@
         "LuaSafeModeDisabled": "{0} скрипт(ів) знову увімкнено.",
         "SettingWriteFailed": "Failed to save setting to settings.json.",
         "FileMissing": "File does not exist yet:\n{0}",
-        "OpenFolderFailed": "Could not open folder:\n{0}"
+        "OpenFolderFailed": "Could not open folder:\n{0}",
+        "LuaMoveFailed": "Не вдалося перемістити скрипт(и):\n{0}"
       },
       "Paths": {
         "AutoDetect": "Визначено автоматично",
@@ -3093,7 +3138,11 @@
       },
       "Error": {
         "RateLimited": "GitHub API istek sınırına ulaşıldı. Lütfen {0} dakika sonra tekrar dene.",
-        "FileLocked": "YimMenu.dll şu anda GTA V veya başka bir işlem tarafından kullanılıyor. Lütfen GTA V'i kapatıp tekrar deneyin."
+        "FileLocked": "YimMenu.dll şu anda GTA V veya başka bir işlem tarafından kullanılıyor. Lütfen GTA V'i kapatıp tekrar deneyin.",
+        "RateLimitedGeneric": "GitHub API istek sınırına ulaşıldı. Lütfen daha sonra tekrar dene.",
+        "SecurityError": "Güvenlik doğrulaması başarısız oldu: {0}",
+        "NetworkError": "GitHub'a bağlanırken ağ hatası oluştu. Lütfen internet bağlantını kontrol edip tekrar dene.",
+        "InvalidResponse": "GitHub'dan geçersiz yanıt alındı. Lütfen daha sonra tekrar dene."
       }
     },
     "Inject": {
@@ -3259,7 +3308,8 @@
         "LuaSafeModeDisabled": "{0} script yeniden etkinleştirildi.",
         "SettingWriteFailed": "Failed to save setting to settings.json.",
         "FileMissing": "File does not exist yet:\n{0}",
-        "OpenFolderFailed": "Could not open folder:\n{0}"
+        "OpenFolderFailed": "Could not open folder:\n{0}",
+        "LuaMoveFailed": "Betik(ler) taşınamadı:\n{0}"
       },
       "Paths": {
         "AutoDetect": "Otomatik algılandı",
@@ -3426,7 +3476,11 @@
       },
       "Error": {
         "RateLimited": "已达到 GitHub API 速率限制。请在 {0} 分钟后重试。",
-        "FileLocked": "YimMenu.dll 当前正被 GTA V 或其他进程占用。请关闭 GTA V 后重试。"
+        "FileLocked": "YimMenu.dll 当前正被 GTA V 或其他进程占用。请关闭 GTA V 后重试。",
+        "RateLimitedGeneric": "已达到 GitHub API 速率限制。请稍后重试。",
+        "SecurityError": "安全验证失败：{0}",
+        "NetworkError": "连接 GitHub 时发生网络错误。请检查网络连接后重试。",
+        "InvalidResponse": "从 GitHub 收到了无效响应。请稍后重试。"
       }
     },
     "Inject": {
@@ -3592,7 +3646,8 @@
         "LuaSafeModeDisabled": "{0} 个脚本已重新启用。",
         "SettingWriteFailed": "无法将设置保存到 settings.json。",
         "FileMissing": "文件尚不存在：\n{0}",
-        "OpenFolderFailed": "无法打开文件夹：\n{0}"
+        "OpenFolderFailed": "无法打开文件夹：\n{0}",
+        "LuaMoveFailed": "无法移动脚本：\n{0}"
       },
       "Paths": {
         "AutoDetect": "自动检测",
@@ -3759,7 +3814,11 @@
       },
       "Error": {
         "RateLimited": "已達到 GitHub API 速率限制。請在 {0} 分鐘後重試。",
-        "FileLocked": "YimMenu.dll 目前正由 GTA V 或其他處理程序使用中。請關閉 GTA V 後重試。"
+        "FileLocked": "YimMenu.dll 目前正由 GTA V 或其他處理程序使用中。請關閉 GTA V 後重試。",
+        "RateLimitedGeneric": "已達到 GitHub API 速率限制。請稍後重試。",
+        "SecurityError": "安全驗證失敗：{0}",
+        "NetworkError": "連線至 GitHub 時發生網路錯誤。請檢查網路連線後重試。",
+        "InvalidResponse": "從 GitHub 收到無效回應。請稍後重試。"
       }
     },
     "Inject": {
@@ -3925,7 +3984,8 @@
         "LuaSafeModeDisabled": "{0} 個腳本已重新啟用。",
         "SettingWriteFailed": "無法將設定儲存到 settings.json。",
         "FileMissing": "檔案尚不存在：\n{0}",
-        "OpenFolderFailed": "無法開啟資料夾：\n{0}"
+        "OpenFolderFailed": "無法開啟資料夾：\n{0}",
+        "LuaMoveFailed": "無法移動腳本：\n{0}"
       },
       "Paths": {
         "AutoDetect": "自動偵測",
@@ -4092,7 +4152,11 @@
       },
       "Error": {
         "RateLimited": "已達到 GitHub API 速率限制。請在 {0} 分鐘後重試。",
-        "FileLocked": "YimMenu.dll 目前正由 GTA V 或其他處理程序使用中。請關閉 GTA V 後重試。"
+        "FileLocked": "YimMenu.dll 目前正由 GTA V 或其他處理程序使用中。請關閉 GTA V 後重試。",
+        "RateLimitedGeneric": "已達到 GitHub API 速率限制。請稍後重試。",
+        "SecurityError": "安全驗證失敗：{0}",
+        "NetworkError": "連線至 GitHub 時發生網路錯誤。請檢查網路連線後重試。",
+        "InvalidResponse": "從 GitHub 收到無效回應。請稍後重試。"
       }
     },
     "Inject": {
@@ -4258,7 +4322,8 @@
         "LuaSafeModeDisabled": "{0} 個腳本已重新啟用。",
         "SettingWriteFailed": "無法將設定儲存到 settings.json。",
         "FileMissing": "檔案尚不存在：\n{0}",
-        "OpenFolderFailed": "無法開啟資料夾：\n{0}"
+        "OpenFolderFailed": "無法開啟資料夾：\n{0}",
+        "LuaMoveFailed": "無法移動腳本：\n{0}"
       },
       "Paths": {
         "AutoDetect": "自動偵測",
@@ -4425,7 +4490,11 @@
       },
       "Error": {
         "RateLimited": "GitHub API のレート制限に達しました。{0} 分後に再試行してください。",
-        "FileLocked": "YimMenu.dll は現在 GTA V または別のプロセスによって使用されています。GTA V を終了して再試行してください。"
+        "FileLocked": "YimMenu.dll は現在 GTA V または別のプロセスによって使用されています。GTA V を終了して再試行してください。",
+        "RateLimitedGeneric": "GitHub API のレート制限に達しました。しばらくしてから再試行してください。",
+        "SecurityError": "セキュリティ検証に失敗しました: {0}",
+        "NetworkError": "GitHub への接続中にネットワークエラーが発生しました。インターネット接続を確認して再試行してください。",
+        "InvalidResponse": "GitHub から無効な応答を受信しました。しばらくしてから再試行してください。"
       }
     },
     "Inject": {
@@ -4591,7 +4660,8 @@
         "LuaSafeModeDisabled": "{0} 個のスクリプトを再度有効化しました。",
         "SettingWriteFailed": "Failed to save setting to settings.json.",
         "FileMissing": "File does not exist yet:\n{0}",
-        "OpenFolderFailed": "Could not open folder:\n{0}"
+        "OpenFolderFailed": "Could not open folder:\n{0}",
+        "LuaMoveFailed": "スクリプトを移動できませんでした:\n{0}"
       },
       "Paths": {
         "AutoDetect": "自動検出",
@@ -4758,7 +4828,11 @@
       },
       "Error": {
         "RateLimited": "GitHub API 요청 한도에 도달했습니다. {0}분 후에 다시 시도해 주세요.",
-        "FileLocked": "YimMenu.dll이(가) 현재 GTA V 또는 다른 프로세스에서 사용 중입니다. GTA V를 종료하고 다시 시도해 주세요."
+        "FileLocked": "YimMenu.dll이(가) 현재 GTA V 또는 다른 프로세스에서 사용 중입니다. GTA V를 종료하고 다시 시도해 주세요.",
+        "RateLimitedGeneric": "GitHub API 요청 한도에 도달했습니다. 잠시 후 다시 시도해 주세요.",
+        "SecurityError": "보안 검증에 실패했습니다: {0}",
+        "NetworkError": "GitHub에 연결하는 중 네트워크 오류가 발생했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.",
+        "InvalidResponse": "GitHub에서 잘못된 응답을 받았습니다. 잠시 후 다시 시도해 주세요."
       }
     },
     "Inject": {
@@ -4924,7 +4998,8 @@
         "LuaSafeModeDisabled": "{0}개의 스크립트가 다시 활성화되었습니다.",
         "SettingWriteFailed": "Failed to save setting to settings.json.",
         "FileMissing": "File does not exist yet:\n{0}",
-        "OpenFolderFailed": "Could not open folder:\n{0}"
+        "OpenFolderFailed": "Could not open folder:\n{0}",
+        "LuaMoveFailed": "스크립트를 이동할 수 없습니다:\n{0}"
       },
       "Paths": {
         "GtaDir": "GTA V 설치 폴더",
@@ -5091,7 +5166,11 @@
       },
       "Error": {
         "RateLimited": "تم الوصول إلى الحد الأقصى لطلبات GitHub API. يرجى المحاولة مجددًا بعد {0} دقيقة.",
-        "FileLocked": "ملف YimMenu.dll قيد الاستخدام حاليًا بواسطة GTA V أو عملية أخرى. يرجى إغلاق اللعبة والمحاولة مرة أخرى."
+        "FileLocked": "ملف YimMenu.dll قيد الاستخدام حاليًا بواسطة GTA V أو عملية أخرى. يرجى إغلاق اللعبة والمحاولة مرة أخرى.",
+        "RateLimitedGeneric": "تم الوصول إلى الحد الأقصى لطلبات GitHub API. يرجى المحاولة مجددًا لاحقًا.",
+        "SecurityError": "فشل التحقق الأمني: {0}",
+        "NetworkError": "حدث خطأ في الشبكة أثناء الاتصال بـ GitHub. يرجى التحقق من اتصال الإنترنت والمحاولة مرة أخرى.",
+        "InvalidResponse": "تم استلام استجابة غير صالحة من GitHub. يرجى المحاولة مجددًا لاحقًا."
       }
     },
     "Inject": {
@@ -5257,7 +5336,8 @@
         "LuaSafeModeDisabled": "تمت إعادة تفعيل {0} سكربت.",
         "SettingWriteFailed": "Failed to save setting to settings.json.",
         "FileMissing": "File does not exist yet:\n{0}",
-        "OpenFolderFailed": "Could not open folder:\n{0}"
+        "OpenFolderFailed": "Could not open folder:\n{0}",
+        "LuaMoveFailed": "تعذر نقل البرنامج النصي:\n{0}"
       },
       "Notice": {
         "LegacyOnly": "متاح فقط في YimMenu Legacy"

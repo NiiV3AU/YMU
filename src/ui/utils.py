@@ -5,10 +5,12 @@ import subprocess
 import sys
 from functools import lru_cache
 
-from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt
+from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer, QUrl
 from PySide6.QtGui import (
     QColor,
+    QDesktopServices,
     QFocusEvent,
+    QGuiApplication,
     QIcon,
     QKeyEvent,
     QPainter,
@@ -21,17 +23,60 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QWidget,
 )
+from shiboken6 import Shiboken
 
-from core.paths import is_compiled, resource_path
+from core.paths import icon, is_compiled
 from core.paths import strip_nuitka_env as _strip_nuitka_env
 
 logger = logging.getLogger(__name__)
 
 IS_WINDOWS = sys.platform == "win32"
 
-ICON_LIGHT_PATH = resource_path(os.path.join("assets", "icons", "logo_light.ico"))
-ICON_DARK_PATH = resource_path(os.path.join("assets", "icons", "logo_dark.ico"))
-ICON_SVG_PATH = resource_path(os.path.join("assets", "icons", "ymu.svg"))
+ICON_LIGHT_PATH = icon("logo_light.ico")
+ICON_DARK_PATH = icon("logo_dark.ico")
+ICON_SVG_PATH = icon("ymu.svg")
+
+_DEFAULT_ICON_DPRS: tuple[float, ...] = (1.0, 1.25, 1.5, 1.75, 2.0)
+
+_KEYBOARD_NAV_KEYS = frozenset(
+    {
+        Qt.Key.Key_Tab,
+        Qt.Key.Key_Backtab,
+        Qt.Key.Key_Up,
+        Qt.Key.Key_Down,
+        Qt.Key.Key_Left,
+        Qt.Key.Key_Right,
+        Qt.Key.Key_Return,
+        Qt.Key.Key_Enter,
+        Qt.Key.Key_Space,
+    }
+)
+
+
+def prefers_reduced_motion() -> bool:
+    """Returns True when accessibility hints request reduced motion (Qt 6.12+)."""
+    try:
+        style_hints = QGuiApplication.styleHints()
+        if style_hints is None:
+            return False
+        accessibility = style_hints.accessibility()
+        if accessibility is None:
+            return False
+        return accessibility.motionPreference() == Qt.MotionPreference.ReducedMotion
+    except (AttributeError, RuntimeError):
+        return False
+
+
+def open_external_url(url: str) -> bool:
+    """Opens an http(s) URL via QDesktopServices and logs failures."""
+    qurl = QUrl(url)
+    if not qurl.isValid() or qurl.scheme().lower() not in ("http", "https"):
+        logger.warning("Refused to open invalid or unsupported URL: %s", url)
+        return False
+    opened = QDesktopServices.openUrl(qurl)
+    if not opened:
+        logger.warning("QDesktopServices.openUrl returned False for URL: %s", url)
+    return opened
 
 
 def is_windows_dark_theme() -> bool:
@@ -54,50 +99,20 @@ def is_windows_dark_theme() -> bool:
 
     app = QApplication.instance()
     if isinstance(app, QApplication):
-        return app.styleHints().colorScheme() != Qt.ColorScheme.Light
+        style_hints = app.styleHints()
+        if style_hints is not None:
+            return style_hints.colorScheme() != Qt.ColorScheme.Light
     return True
 
 
-def update_app_icon(
-    app: QApplication,
-    window: QWidget | None = None,
-    theme: str | None = None,
-) -> None:
-    """Sets the application and window icons.
-
-    The taskbar icon strictly follows the Windows system theme (Taskbar/Shell),
-    as the taskbar is an OS component unaffected by the in-app Qt theme.
-    The window titlebar icon (<=24px) reflects the active window/in-app theme when specified.
-    """
-    # 1. Taskbar icon: strictly determined by the Windows system theme
-    windows_is_dark = is_windows_dark_theme()
-    if windows_is_dark:
-        logger.info("Windows dark theme active. Applying dark theme icon for taskbar.")
-        taskbar_icon_path = ICON_DARK_PATH
-    else:
-        logger.info(
-            "Windows light theme active. Applying light theme icon for taskbar."
-        )
-        taskbar_icon_path = ICON_LIGHT_PATH
-
-    if not os.path.exists(taskbar_icon_path):
-        taskbar_icon_path = resource_path(os.path.join("assets", "icons", "ymu.ico"))
-
+@lru_cache(maxsize=8)
+def _build_app_icons(
+    taskbar_icon_path: str, titlebar_icon_path: str
+) -> tuple[QIcon, QIcon]:
+    """Loads and composes taskbar and combined window icons once per theme pair."""
     taskbar_icon = (
         QIcon(taskbar_icon_path) if os.path.exists(taskbar_icon_path) else QIcon()
     )
-    app.setWindowIcon(taskbar_icon)
-
-    # 2. Window icon: titlebar (<=24px) reflects the in-app theme if provided,
-    # while taskbar/large sizes (>=32px) strictly match the Windows system theme.
-    if theme is not None:
-        titlebar_is_dark = theme.lower() != "light"
-        titlebar_icon_path = ICON_DARK_PATH if titlebar_is_dark else ICON_LIGHT_PATH
-        if not os.path.exists(titlebar_icon_path):
-            titlebar_icon_path = taskbar_icon_path
-    else:
-        titlebar_icon_path = taskbar_icon_path
-
     titlebar_icon = (
         QIcon(titlebar_icon_path)
         if os.path.exists(titlebar_icon_path)
@@ -115,17 +130,86 @@ def update_app_icon(
             combined_icon.addPixmap(pix)
 
     final_window_icon = combined_icon if not combined_icon.isNull() else taskbar_icon
+    return taskbar_icon, final_window_icon
 
-    if window is not None:
+
+def update_app_icon(
+    app: QApplication,
+    window: QWidget | None = None,
+    theme: str | None = None,
+) -> None:
+    """Sets the application and window icons.
+
+    The taskbar icon strictly follows the Windows system theme (Taskbar/Shell),
+    as the taskbar is an OS component unaffected by the in-app Qt theme.
+    The window titlebar icon (<=24px) reflects the active window/in-app theme when specified.
+    """
+    windows_is_dark = is_windows_dark_theme()
+    taskbar_icon_path = ICON_DARK_PATH if windows_is_dark else ICON_LIGHT_PATH
+    if not os.path.exists(taskbar_icon_path):
+        taskbar_icon_path = icon("ymu.ico")
+
+    if theme is not None:
+        titlebar_is_dark = theme.lower() != "light"
+        titlebar_icon_path = ICON_DARK_PATH if titlebar_is_dark else ICON_LIGHT_PATH
+        if not os.path.exists(titlebar_icon_path):
+            titlebar_icon_path = taskbar_icon_path
+    else:
+        titlebar_icon_path = taskbar_icon_path
+
+    taskbar_icon, final_window_icon = _build_app_icons(
+        taskbar_icon_path, titlebar_icon_path
+    )
+
+    if app.windowIcon().cacheKey() != taskbar_icon.cacheKey():
+        logger.debug(
+            "Applying %s taskbar icon (%s).",
+            "dark" if windows_is_dark else "light",
+            os.path.basename(taskbar_icon_path),
+        )
+        app.setWindowIcon(taskbar_icon)
+
+    target_key = final_window_icon.cacheKey()
+    if window is not None and window.windowIcon().cacheKey() != target_key:
         window.setWindowIcon(final_window_icon)
     for top_widget in app.topLevelWidgets():
-        if top_widget is not window:
+        if (
+            top_widget is not window
+            and top_widget.windowIcon().cacheKey() != target_key
+        ):
             top_widget.setWindowIcon(final_window_icon)
+
+
+def _render_colored_pixmap(
+    renderer: QSvgRenderer, base_size: QSize, color: QColor, dpr: float
+) -> QPixmap:
+    if base_size.isEmpty():
+        return QPixmap()
+    safe_dpr = float(dpr) if dpr > 0 else 1.0
+    scaled_size = QSize(
+        max(1, round(base_size.width() * safe_dpr)),
+        max(1, round(base_size.height() * safe_dpr)),
+    )
+    pixmap = QPixmap(scaled_size)
+    pixmap.fill(Qt.GlobalColor.transparent)
+    if safe_dpr != 1.0:
+        pixmap.setDevicePixelRatio(safe_dpr)
+
+    with QPainter(pixmap) as painter:
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        renderer.render(painter, QRectF(0, 0, base_size.width(), base_size.height()))
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
+        painter.fillRect(QRectF(0, 0, base_size.width(), base_size.height()), color)
+
+    return pixmap
 
 
 @lru_cache(maxsize=128)
 def _cached_colored_icon(
-    icon_path: str, rgba: int, size_tuple: tuple[int, int] | None
+    icon_path: str,
+    rgba: int,
+    size_tuple: tuple[int, int] | None,
+    dprs: tuple[float, ...] = _DEFAULT_ICON_DPRS,
 ) -> QIcon:
     renderer = QSvgRenderer(icon_path)
     if not renderer.isValid():
@@ -136,23 +220,16 @@ def _cached_colored_icon(
         if size_tuple is not None
         else renderer.defaultSize()
     )
-    icon = QIcon()
+    if base_size.isEmpty():
+        return QIcon()
+    result_icon = QIcon()
     color = QColor.fromRgba(rgba)
-    for dpr in (1.0, 2.0):
-        scaled_size = QSize(int(base_size.width() * dpr), int(base_size.height() * dpr))
-        pixmap = QPixmap(scaled_size)
-        pixmap.fill(Qt.GlobalColor.transparent)
-        pixmap.setDevicePixelRatio(dpr)
+    for dpr in dprs:
+        pixmap = _render_colored_pixmap(renderer, base_size, color, dpr)
+        if not pixmap.isNull():
+            result_icon.addPixmap(pixmap)
 
-        painter = QPainter(pixmap)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        renderer.render(painter, QRectF(0, 0, base_size.width(), base_size.height()))
-        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
-        painter.fillRect(QRectF(0, 0, base_size.width(), base_size.height()), color)
-        painter.end()
-        icon.addPixmap(pixmap)
-
-    return icon
+    return result_icon
 
 
 @lru_cache(maxsize=256)
@@ -168,26 +245,27 @@ def _cached_colored_pixmap(
         if size_tuple is not None
         else renderer.defaultSize()
     )
-    scaled_size = QSize(int(base_size.width() * dpr), int(base_size.height() * dpr))
-    pixmap = QPixmap(scaled_size)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    if dpr != 1.0:
-        pixmap.setDevicePixelRatio(dpr)
+    return _render_colored_pixmap(renderer, base_size, QColor.fromRgba(rgba), dpr)
 
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    renderer.render(painter, QRectF(0, 0, base_size.width(), base_size.height()))
 
-    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_SourceIn)
-    color = QColor.fromRgba(rgba)
-    painter.fillRect(QRectF(0, 0, base_size.width(), base_size.height()), color)
-    painter.end()
-
-    return pixmap
+def _active_icon_dprs(dpr: float | None = None) -> tuple[float, ...]:
+    if dpr is not None:
+        safe = round(max(1.0, float(dpr)), 4)
+        return (1.0,) if safe == 1.0 else tuple(sorted({1.0, safe}))
+    dprs = set(_DEFAULT_ICON_DPRS)
+    if QGuiApplication.instance() is not None:
+        for screen in QGuiApplication.screens():
+            sdpr = round(screen.devicePixelRatio(), 4)
+            if sdpr >= 1.0:
+                dprs.add(sdpr)
+    return tuple(sorted(dprs))
 
 
 def create_colored_icon(
-    icon_path: str, color: QColor, target_size: QSize | None = None
+    icon_path: str,
+    color: QColor,
+    target_size: QSize | None = None,
+    dpr: float | None = None,
 ) -> QIcon:
     """Loads an SVG file, recolors it with antialiasing and DPR awareness, and returns it as a QIcon.
     Cached via LRU cache for performance."""
@@ -197,7 +275,7 @@ def create_colored_icon(
         (target_size.width(), target_size.height()) if target_size is not None else None
     )
     rgba = color.rgba() if isinstance(color, QColor) else QColor(color).rgba()
-    cached = _cached_colored_icon(icon_path, rgba, size_tuple)
+    cached = _cached_colored_icon(icon_path, rgba, size_tuple, _active_icon_dprs(dpr))
     return QIcon(cached)
 
 
@@ -212,14 +290,15 @@ def create_colored_pixmap(
         (target_size.width(), target_size.height()) if target_size is not None else None
     )
     rgba = color.rgba() if isinstance(color, QColor) else QColor(color).rgba()
-    cached = _cached_colored_pixmap(icon_path, rgba, size_tuple, dpr)
+    cached = _cached_colored_pixmap(icon_path, rgba, size_tuple, float(dpr))
     return QPixmap(cached)
 
 
 def clear_icon_cache() -> None:
-    """Clears the LRU caches for SVG icons and pixmaps."""
+    """Clears the LRU caches for SVG icons, pixmaps, and composed app icons."""
     _cached_colored_icon.cache_clear()
     _cached_colored_pixmap.cache_clear()
+    _build_app_icons.cache_clear()
 
 
 def adjust_combobox_to_contents(
@@ -251,22 +330,27 @@ def _get_main_window() -> QWidget | None:
     return None
 
 
-def restart_application():
-    """Restarts the application.
+def _quit_application_cleanly() -> None:
+    """Closes top-level windows and requests a clean Qt event-loop exit."""
+    for widget in list(QApplication.topLevelWidgets()):
+        if Shiboken.isValid(widget):
+            widget.close()
+    app = QApplication.instance()
+    if app is not None:
+        app.quit()
 
-    Under Nuitka onefile, sys.argv[0] is the real EXE while sys.executable is
-    the temporary bootstrap interpreter, so the relaunch target is picked
-    accordingly. Nuitka onefile environment variables are stripped so the
-    restarted instance bootstraps cleanly into a new payload directory instead
-    of inheriting the expiring one.
-    """
+
+def restart_application() -> None:
+    """Restarts the application cleanly without bypassing the Qt shutdown lifecycle."""
     logger.info("Restart requested via UI. Relaunching...")
     old_pid = os.getpid()
-
     is_compiled_build = is_compiled()
 
     removed_env = _strip_nuitka_env()
-    clean_env = os.environ.copy()
+    try:
+        clean_env = os.environ.copy()
+    finally:
+        os.environ.update(removed_env)
 
     if is_compiled_build:
         executable = os.path.abspath(sys.argv[0])
@@ -281,7 +365,6 @@ def restart_application():
             logger.info(
                 f"Restarting executable at: {executable} (waiting for PID {old_pid})"
             )
-            # In compiled GUI mode, detach from parent; in dev (python.exe) mode, keep console attached
             creationflags = (
                 (subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.DETACHED_PROCESS)
                 if is_compiled_build
@@ -292,7 +375,6 @@ def restart_application():
             subprocess.Popen(args, env=clean_env)
     except OSError as e:
         logger.error(f"Failed to restart via subprocess.Popen: {e}")
-        os.environ.update(removed_env)
         main_win = _get_main_window()
         if main_win:
             main_win.show()
@@ -311,14 +393,11 @@ def restart_application():
             QMessageBox.warning(main_win, title, msg)
         return
 
-    for widget in QApplication.topLevelWidgets():
-        widget.hide()
-    QApplication.quit()
-    sys.exit(0)
+    _quit_application_cleanly()
 
 
-def restart_as_admin():
-    """Relaunches YMU elevated via ShellExecute 'runas', which triggers the UAC prompt."""
+def restart_as_admin() -> None:
+    """Relaunches YMU elevated via ShellExecute 'runas', then exits the event loop cleanly."""
     logger.info("Requesting restart with Admin privileges...")
     old_pid = os.getpid()
 
@@ -327,39 +406,33 @@ def restart_as_admin():
         main_window.hide()
 
     is_compiled_build = is_compiled()
-
-    removed_env = _strip_nuitka_env()
-
     if is_compiled_build:
         executable = os.path.abspath(sys.argv[0])
-        params = f"--wait-for-pid {old_pid}"
+        params = subprocess.list2cmdline(["--wait-for-pid", str(old_pid)])
     else:
         executable = sys.executable
         clean_script = os.path.abspath(sys.argv[0])
-        params = f'"{clean_script}" --wait-for-pid {old_pid}'
+        params = subprocess.list2cmdline([clean_script, "--wait-for-pid", str(old_pid)])
 
     logger.info(f"Target executable for Admin restart: {executable}")
+    removed_env = _strip_nuitka_env()
     try:
         from core.win32.api import shell32
 
         result = shell32.ShellExecuteW(None, "runas", executable, params, None, 1)
         res_code = int(result) if result else 0
         logger.info(f"ShellExecute returned code: {res_code}")
-        if res_code > 32:
-            logger.info("UAC prompt triggered successfully. Exiting.")
-            QApplication.quit()
-            sys.exit(0)
-        else:
-            logger.error(f"Failed to start as Admin. Error code: {res_code}")
-            os.environ.update(removed_env)
-            if main_window:
-                main_window.show()
-                main_window.activateWindow()
-                main_window.raise_()
-
     except (OSError, AttributeError) as e:
         logger.error(f"Exception during restart_as_admin: {e}")
+        res_code = 0
+    finally:
         os.environ.update(removed_env)
+
+    if res_code > 32:
+        logger.info("UAC prompt triggered successfully. Exiting.")
+        _quit_application_cleanly()
+    else:
+        logger.error(f"Failed to start as Admin. Error code: {res_code}")
         if main_window:
             main_window.show()
             main_window.activateWindow()
@@ -367,39 +440,61 @@ def restart_as_admin():
 
 
 class FocusStealingFilter(QObject):
-    """
-    An event filter that manages keyboard vs mouse navigation focus:
-    - Clears focus on mouse clicks, unless clicking an animating button.
-    - Tracks keyboard navigation (Tab/Backtab).
-    - Prevents Qt from artificially auto-focusing the first child widget upon
-      window restore or activation when the user was not using keyboard navigation.
-    """
+    """Manages keyboard vs mouse focus without breaking input cursor positioning or Qt state sync."""
 
     def __init__(self, parent: QObject | None = None):
         super().__init__(parent)
         self._keyboard_nav_active = False
+        self._focus_epoch = 0
+
+    def _clear_stale_active_focus(self, widget: QWidget, epoch: int) -> None:
+        if (
+            not Shiboken.isValid(self)
+            or not Shiboken.isValid(widget)
+            or self._keyboard_nav_active
+            or self._focus_epoch != epoch
+        ):
+            return
+        if widget.hasFocus():
+            widget.clearFocus()
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         try:
             etype = event.type()
             if etype == QEvent.Type.KeyPress and isinstance(event, QKeyEvent):
-                if event.key() in (Qt.Key.Key_Tab, Qt.Key.Key_Backtab):
+                if event.key() in _KEYBOARD_NAV_KEYS:
                     self._keyboard_nav_active = True
+                    self._focus_epoch += 1
             elif etype == QEvent.Type.MouseButtonPress:
                 self._keyboard_nav_active = False
-                if not getattr(watched, "_is_animating", False):
+                self._focus_epoch += 1
+                if isinstance(watched, QWidget):
                     focused_widget = QApplication.focusWidget()
-                    if focused_widget:
+                    if (
+                        focused_widget is not None
+                        and Shiboken.isValid(focused_widget)
+                        and focused_widget.focusPolicy() == Qt.FocusPolicy.TabFocus
+                    ):
                         focused_widget.clearFocus()
             elif (
                 etype == QEvent.Type.FocusIn
                 and isinstance(watched, QWidget)
                 and isinstance(event, QFocusEvent)
-                and event.reason() == Qt.FocusReason.ActiveWindowFocusReason
-                and not self._keyboard_nav_active
             ):
-                watched.clearFocus()
-                return True
+                if (
+                    event.reason() == Qt.FocusReason.ActiveWindowFocusReason
+                    and not self._keyboard_nav_active
+                ):
+                    epoch = self._focus_epoch
+                    QTimer.singleShot(
+                        0,
+                        watched,
+                        lambda w=watched, ep=epoch: self._clear_stale_active_focus(
+                            w, ep
+                        ),
+                    )
+                elif event.reason() != Qt.FocusReason.ActiveWindowFocusReason:
+                    self._focus_epoch += 1
 
             return super().eventFilter(watched, event)
         except RuntimeError:

@@ -1,12 +1,14 @@
-import os
-import webbrowser
+# risk_page.py - Warnings, risk disclaimers, and reference links.
+from __future__ import annotations
+
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Slot
+from PySide6.QtCore import Qt, Slot
 from PySide6.QtWidgets import QFrame, QLabel, QVBoxLayout, QWidget
 
-from core.paths import resource_path
+from core.paths import icon
 from ui.styles.tokens import DARK_PALETTE, LIGHT_PALETTE
+from ui.utils import open_external_url
 from ui.widgets.buttons import StatefulButton
 
 if TYPE_CHECKING:
@@ -19,10 +21,10 @@ class RiskPage(QWidget):
 
     def __init__(
         self,
-        theme_manager: "ThemeManager",
-        loc_manager: "LocalizationManager",
+        theme_manager: ThemeManager,
+        loc_manager: LocalizationManager,
         parent: QWidget | None = None,
-    ):
+    ) -> None:
         super().__init__(parent)
         self.theme_manager = theme_manager
         self.loc_manager = loc_manager
@@ -30,6 +32,7 @@ class RiskPage(QWidget):
         title_text = self.loc_manager.tr("Risk.Title", "ATTENTION")
         self.title_label = QLabel(title_text)
         self.title_label.setObjectName("RiskTitleLabel")
+        self.title_label.setTextFormat(Qt.TextFormat.PlainText)
 
         info_text = self.loc_manager.tr(
             "Risk.Info",
@@ -37,6 +40,7 @@ class RiskPage(QWidget):
         )
         self.info_label = QLabel(info_text)
         self.info_label.setObjectName("RiskInfoLabel")
+        self.info_label.setTextFormat(Qt.TextFormat.PlainText)
         self.info_label.setWordWrap(True)
 
         link_button_colors = {
@@ -44,12 +48,12 @@ class RiskPage(QWidget):
             "color_hover": (DARK_PALETTE.text_primary, LIGHT_PALETTE.text_primary),
         }
 
-        icon_path = resource_path(os.path.join("assets", "icons", "external-link.svg"))
+        ext_icon = icon("external-link.svg")
 
         self.yim_official_repo_button = StatefulButton(
             f"  {self.loc_manager.tr('Risk.Btn.YimOfficial', 'Official YimMenu GitHub Repo')}",
             theme_manager=self.theme_manager,
-            icon_path=icon_path,
+            icon_path=ext_icon,
             **link_button_colors,
         )
         self.yim_official_repo_button.setObjectName("LinkButton")
@@ -64,7 +68,7 @@ class RiskPage(QWidget):
         self.yim_repo_button = StatefulButton(
             f"  {self.loc_manager.tr('Risk.Btn.YimLegacy', 'YimMenu (Legacy) GitHub Repo')}",
             theme_manager=self.theme_manager,
-            icon_path=icon_path,
+            icon_path=ext_icon,
             **link_button_colors,
         )
         self.yim_repo_button.setObjectName("LinkButton")
@@ -78,9 +82,7 @@ class RiskPage(QWidget):
         self.yimv2_repo_button = StatefulButton(
             f"  {self.loc_manager.tr('Risk.Btn.YimV2', 'YimMenuV2 (Enhanced) GitHub Repo')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(
-                os.path.join("assets", "icons", "external-link.svg")
-            ),
+            icon_path=ext_icon,
             **link_button_colors,
         )
         self.yimv2_repo_button.setObjectName("LinkButton")
@@ -95,9 +97,7 @@ class RiskPage(QWidget):
         self.fsl_thread_button = StatefulButton(
             f"  {fsl_label}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(
-                os.path.join("assets", "icons", "external-link.svg")
-            ),
+            icon_path=ext_icon,
             **link_button_colors,
         )
         self.fsl_thread_button.setObjectName("LinkButton")
@@ -134,18 +134,18 @@ class RiskPage(QWidget):
 
     @Slot()
     def _open_yim_official(self) -> None:
-        webbrowser.open("https://github.com/YimMenu/YimMenu")
+        open_external_url("https://github.com/YimMenu/YimMenu")
 
     @Slot()
     def _open_yim_legacy(self) -> None:
-        webbrowser.open("https://github.com/Mr-X-GTA/YimMenu")
+        open_external_url("https://github.com/Mr-X-GTA/YimMenu")
 
     @Slot()
     def _open_yim_v2(self) -> None:
-        webbrowser.open("https://github.com/YimMenu/YimMenuV2")
+        open_external_url("https://github.com/YimMenu/YimMenuV2")
 
     @Slot()
     def _open_fsl(self) -> None:
-        webbrowser.open(
+        open_external_url(
             "https://www.unknowncheats.me/forum/grand-theft-auto-v/616977-fsl-local-gtao-saves.html"
         )

@@ -1,30 +1,35 @@
 # maintenance_card.py - Cache reset, log viewer, debug console, and diagnostic links card.
+from __future__ import annotations
+
 import os
-import webbrowser
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import QSize, Qt, QTimer, Slot
+from PySide6.QtCore import QSignalBlocker, QSize, Qt, QTimer, Slot
 from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
     QMessageBox,
     QVBoxLayout,
-    QWidget,
 )
 
 from core import settings as settings_manager
 from core import update_checker
 from core.maintenance import clear_menu_caches
-from core.paths import YMU_APPDATA_DIR, resource_path
+from core.paths import YMU_APPDATA_DIR, icon
 from ui.pages.settings.base_card import SettingsCard
 from ui.styles.tokens import DARK_PALETTE, LIGHT_PALETTE
+from ui.utils import open_external_url
 from ui.widgets.buttons import AnimatedButton, StatefulButton
 from ui.widgets.dialogs import AboutDialog
 from ui.widgets.toggle_switch import ToggleSwitch
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+
+    from PySide6.QtWidgets import (
+        QWidget,
+    )
 
     from core.menu_modes import MenuMode
     from core.worker_manager import WorkerManager
@@ -38,13 +43,13 @@ class MaintenanceCard(SettingsCard):
 
     def __init__(
         self,
-        theme_manager: "ThemeManager",
-        worker_manager: "WorkerManager",
-        loc_manager: "LocalizationManager",
-        get_mode: "Callable[[], MenuMode]",
-        app_bus: "AppBus | None" = None,
+        theme_manager: ThemeManager,
+        worker_manager: WorkerManager,
+        loc_manager: LocalizationManager,
+        get_mode: Callable[[], MenuMode],
+        app_bus: AppBus | None = None,
         parent: QWidget | None = None,
-    ):
+    ) -> None:
         super().__init__(
             theme_manager=theme_manager,
             worker_manager=worker_manager,
@@ -70,9 +75,7 @@ class MaintenanceCard(SettingsCard):
         self.btn_reset_caches = StatefulButton(
             f"  {self.loc_manager.tr('Settings.Btn.ResetCaches', 'Clear Pointer Caches')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(
-                os.path.join("assets", "icons", "database-zap.svg")
-            ),
+            icon_path=icon("database-zap.svg"),
             **link_button_colors,
         )
         self.btn_reset_caches.setObjectName("LinkButton")
@@ -88,7 +91,7 @@ class MaintenanceCard(SettingsCard):
         self.btn_open_log = StatefulButton(
             f"  {self.loc_manager.tr('Settings.Btn.OpenLog', 'Open YimMenu Log')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(os.path.join("assets", "icons", "file-text.svg")),
+            icon_path=icon("file-text.svg"),
             **link_button_colors,
         )
         self.btn_open_log.setObjectName("LinkButton")
@@ -120,7 +123,9 @@ class MaintenanceCard(SettingsCard):
             )
         )
         self.debug_console_toggle.toggled.connect(self._on_debug_console_toggled)
-        self.debug_console_toggle.focusChanged.connect(self._on_toggle_focus_changed)
+        self._bind_toggle_focus_label(
+            self.debug_console_toggle, self.debug_console_label
+        )
         debug_console_layout.addWidget(self.debug_console_label, stretch=1)
         debug_console_layout.addWidget(self.debug_console_toggle)
         layout.addLayout(debug_console_layout)
@@ -133,7 +138,7 @@ class MaintenanceCard(SettingsCard):
         self.btn_open_folder = StatefulButton(
             f"  {self.loc_manager.tr('Settings.Btn.OpenYimFolder', 'Open YimMenu Folder')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(os.path.join("assets", "icons", "folder-open.svg")),
+            icon_path=icon("folder-open.svg"),
             **link_button_colors,
         )
         self.btn_open_folder.setObjectName("LinkButton")
@@ -149,7 +154,7 @@ class MaintenanceCard(SettingsCard):
         self.btn_open_ymu_folder = StatefulButton(
             f"  {self.loc_manager.tr('Settings.Btn.OpenYmuFolder', 'Open YMU Folder')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(os.path.join("assets", "icons", "folder-open.svg")),
+            icon_path=icon("folder-open.svg"),
             **link_button_colors,
         )
         self.btn_open_ymu_folder.setObjectName("LinkButton")
@@ -164,9 +169,7 @@ class MaintenanceCard(SettingsCard):
         self.btn_report_bug = StatefulButton(
             f"  {self.loc_manager.tr('Settings.Btn.ReportBug', 'Report a Bug')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(
-                os.path.join("assets", "icons", "external-link.svg")
-            ),
+            icon_path=icon("external-link.svg"),
             **link_button_colors,
         )
         self.btn_report_bug.setObjectName("LinkButton")
@@ -182,9 +185,7 @@ class MaintenanceCard(SettingsCard):
         self.btn_request_feature = StatefulButton(
             f"  {self.loc_manager.tr('Settings.Btn.RequestFeature', 'Request a Feature')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(
-                os.path.join("assets", "icons", "external-link.svg")
-            ),
+            icon_path=icon("external-link.svg"),
             **link_button_colors,
         )
         self.btn_request_feature.setObjectName("LinkButton")
@@ -210,12 +211,11 @@ class MaintenanceCard(SettingsCard):
             theme_manager=self.theme_manager,
         )
         self.btn_check_for_updates.clicked.connect(self._handle_check_for_updates)
-        self.btn_check_updates = self.btn_check_for_updates
 
         self.btn_about = StatefulButton(
             f"  {self.loc_manager.tr('About.BtnLabel', 'About YMU')}",
             theme_manager=self.theme_manager,
-            icon_path=resource_path(os.path.join("assets", "icons", "info.svg")),
+            icon_path=icon("info.svg"),
             **link_button_colors,
         )
         self.btn_about.setObjectName("LinkButton")
@@ -251,7 +251,8 @@ class MaintenanceCard(SettingsCard):
             self.btn_about,
         ]
 
-    def on_mode_changed(self, mode: "MenuMode") -> None:
+    @Slot(object)
+    def on_mode_changed(self, mode: MenuMode) -> None:
         self.sync_settings_from_disk()
 
     def sync_settings_from_disk(self) -> None:
@@ -278,12 +279,11 @@ class MaintenanceCard(SettingsCard):
             default=False,
             settings_file=mode.settings_file,
         )
-        self.debug_console_toggle.blockSignals(True)
-        self.debug_console_toggle.setChecked(bool(val))
-        self.debug_console_toggle.blockSignals(False)
+        with QSignalBlocker(self.debug_console_toggle):
+            self.debug_console_toggle.setChecked(bool(val))
         self._update_open_folder_button(mode)
 
-    def _update_open_folder_button(self, mode: "MenuMode") -> None:
+    def _update_open_folder_button(self, mode: MenuMode) -> None:
         """Updates text and tooltip of open folder and log buttons to match active edition."""
         if mode.key == "enhanced":
             text = self.loc_manager.tr(
@@ -309,17 +309,9 @@ class MaintenanceCard(SettingsCard):
         self.btn_open_folder.setToolTip(tooltip)
         self.btn_open_log.setText(f"  {log_text}")
 
-    @Slot(bool)
-    def _on_toggle_focus_changed(self, has_focus: bool) -> None:
-        self.debug_console_label.setProperty(
-            "toggle_focused", "true" if has_focus else "false"
-        )
-        self.debug_console_label.style().unpolish(self.debug_console_label)
-        self.debug_console_label.style().polish(self.debug_console_label)
-
     @staticmethod
     def _run_clear_menu_caches(
-        mode_key: str, mode: "MenuMode"
+        mode_key: str, mode: MenuMode
     ) -> tuple[str, int, list[str]]:
         count, total = clear_menu_caches(mode)
         return (mode_key, count, total)
@@ -377,27 +369,7 @@ class MaintenanceCard(SettingsCard):
     def _on_open_log_clicked(self) -> None:
         mode = self.get_mode()
         log_path = os.path.join(mode.appdata_dir, "cout.log")
-        if os.path.isfile(log_path):
-            try:
-                os.startfile(log_path)
-            except OSError as e:
-                self.notify(
-                    self.loc_manager.tr("Common.Error", "Error"),
-                    self.loc_manager.tr(
-                        "Settings.Paths.OpenLogFailed",
-                        "Could not open log file:\n{0}",
-                    ).format(e),
-                    icon_type="error",
-                )
-        else:
-            fmt = self.loc_manager.tr(
-                "Settings.Notify.FileMissing",
-                "File does not exist yet:\n{0}",
-            )
-            self.notify(
-                self.loc_manager.tr("Common.Info", "Information"),
-                fmt.format(log_path),
-            )
+        self._open_local_path(log_path, is_dir=False)
 
     @Slot(bool)
     def _on_debug_console_toggled(self, checked: bool) -> None:
@@ -427,9 +399,17 @@ class MaintenanceCard(SettingsCard):
             self.btn_check_for_updates.stop_animation()
 
     @Slot(object)
-    def _on_update_check_finished(self, result) -> None:
+    def _on_update_check_finished(self, result: object) -> None:
         self.btn_check_for_updates.stop_animation()
         self.btn_check_for_updates.setEnabled(True)
+
+        if not isinstance(result, tuple) or len(result) != 2:
+            self.notify(
+                self.loc_manager.tr("Settings.Update.ErrorTitle", "Update Error"),
+                self.loc_manager.tr("Common.Error", "Error"),
+                icon_type="error",
+            )
+            return
 
         status, data = result
         if status == update_checker.STATUS_UP_TO_DATE:
@@ -459,15 +439,18 @@ class MaintenanceCard(SettingsCard):
             msg_box.setWindowTitle(title)
             msg_box.setText(f"{msg}\n\n{prompt}")
             msg_box.setIcon(QMessageBox.Icon.Question)
-            btn_yes = msg_box.addButton(
-                self.loc_manager.tr("Common.Yes", "Yes"), QMessageBox.ButtonRole.YesRole
+            msg_box.setStandardButtons(
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
             )
-            msg_box.addButton(
-                self.loc_manager.tr("Common.No", "No"), QMessageBox.ButtonRole.NoRole
-            )
-            msg_box.exec()
-            if msg_box.clickedButton() == btn_yes:
-                webbrowser.open(update_checker.RELEASES_URL)
+            msg_box.setDefaultButton(QMessageBox.StandardButton.No)
+            yes_btn = msg_box.button(QMessageBox.StandardButton.Yes)
+            no_btn = msg_box.button(QMessageBox.StandardButton.No)
+            if yes_btn is not None:
+                yes_btn.setText(self.loc_manager.tr("Common.Yes", "Yes"))
+            if no_btn is not None:
+                no_btn.setText(self.loc_manager.tr("Common.No", "No"))
+            if msg_box.exec() == int(QMessageBox.StandardButton.Yes):
+                open_external_url(update_checker.RELEASES_URL)
         elif status == update_checker.STATUS_AHEAD:
             self.notify(
                 self.loc_manager.tr("Settings.Update.CheckTitle", "YMU Update Check"),
@@ -494,56 +477,30 @@ class MaintenanceCard(SettingsCard):
         dialog = AboutDialog(
             theme_manager=self.theme_manager,
             loc_manager=self.loc_manager,
-            parent=self.window(),
+            parent=self,
         )
         dialog.exec()
 
     @Slot()
     def _on_open_appdata_clicked(self) -> None:
         mode = self.get_mode()
-        self._open_link(mode.appdata_dir)
+        self._open_local_path(mode.appdata_dir, is_dir=True)
 
     @Slot()
     def _on_open_ymu_appdata_clicked(self) -> None:
-        self._open_link(YMU_APPDATA_DIR)
+        self._open_local_path(YMU_APPDATA_DIR, is_dir=True)
 
     @Slot()
     def _on_report_bug_clicked(self) -> None:
-        self._open_link(
+        open_external_url(
             "https://github.com/NiiV3AU/YMU/issues/new?template=bug_report.yaml"
         )
 
     @Slot()
     def _on_request_feature_clicked(self) -> None:
-        self._open_link(
+        open_external_url(
             "https://github.com/NiiV3AU/YMU/issues/new?template=feature_request.yaml"
         )
-
-    def _open_link(self, path_or_url: str) -> None:
-        if path_or_url.startswith(("http://", "https://")):
-            webbrowser.open(path_or_url)
-            return
-
-        if os.path.isdir(path_or_url):
-            try:
-                os.startfile(path_or_url)
-            except OSError as e:
-                self.notify(
-                    self.loc_manager.tr("Common.Error", "Error"),
-                    self.loc_manager.tr(
-                        "Settings.Notify.OpenFolderFailed",
-                        "Could not open folder:\n{0}",
-                    ).format(e),
-                    icon_type="error",
-                )
-        else:
-            self.notify(
-                self.loc_manager.tr("Common.Info", "Information"),
-                self.loc_manager.tr(
-                    "Settings.Notify.FolderMissing",
-                    "Folder does not exist yet:\n{0}",
-                ).format(path_or_url),
-            )
 
     @Slot(Exception)
     def _on_task_error(self, error: Exception) -> None:

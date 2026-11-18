@@ -5,7 +5,6 @@ from __future__ import annotations
 import html
 import os
 import re
-import webbrowser
 from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt, QUrl, Slot
@@ -18,7 +17,6 @@ from PySide6.QtGui import (
     QTextDocument,
 )
 from PySide6.QtWidgets import (
-    QApplication,
     QDialog,
     QFrame,
     QHBoxLayout,
@@ -27,11 +25,14 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-from core.paths import resource_path
-from ui.utils import (
-    ICON_DARK_PATH,
-    ICON_LIGHT_PATH,
+from core.paths import icon
+from ui.styles.tokens import (
+    FONT_FAMILY_LTR,
+    FONT_FAMILY_MONO,
+    FONT_FAMILY_RTL,
+    get_theme_palette,
 )
+from ui.utils import ICON_DARK_PATH, ICON_LIGHT_PATH, open_external_url
 from ui.widgets.buttons import StatefulButton
 
 if TYPE_CHECKING:
@@ -45,8 +46,8 @@ if TYPE_CHECKING:
     from ui.styles.theme_manager import ThemeManager
 
 
-class HoverableRichLabel(QLabel):
-    """Rich text label that dynamically toggles underline styling on hovered links."""
+class HoverableRichLabel(QTextBrowser):
+    """Lightweight rich text viewer that toggles underline styling on hovered links without HTML rebuilds."""
 
     def __init__(
         self,
@@ -57,58 +58,120 @@ class HoverableRichLabel(QLabel):
         parent: QWidget | None = None,
     ):
         super().__init__(parent)
+        self.setObjectName("RichContentBrowser")
         self._html_builder = html_builder
         self._on_link_activated_cb = on_link_activated
         self._hovered_url = ""
-        self.setTextFormat(Qt.TextFormat.RichText)
-        self.setWordWrap(True)
+        self._link_ranges: dict[str, list[tuple[int, int]]] = {}
+
+        self.setFrameShape(QFrame.Shape.NoFrame)
+        self.setReadOnly(True)
+        self.setOpenLinks(False)
         self.setOpenExternalLinks(False)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
         self.setMouseTracking(True)
+        self.viewport().setMouseTracking(True)
         self.setLayoutDirection(
             Qt.LayoutDirection.RightToLeft if is_rtl else Qt.LayoutDirection.LeftToRight
         )
-        self.setAlignment(
-            (Qt.AlignmentFlag.AlignRight if is_rtl else Qt.AlignmentFlag.AlignLeft)
-            | Qt.AlignmentFlag.AlignTop
+        self.viewport().setAutoFillBackground(False)
+        self.setStyleSheet(
+            f"color: {text_color}; background: transparent; border: none;"
         )
-        self.setStyleSheet(f"color: {text_color}; background: transparent;")
-        self.linkHovered.connect(self._on_link_hovered)
-        self.linkActivated.connect(self._on_link_activated)
-        self._refresh()
+        self.document().setDocumentMargin(0)
 
-    def mouseMoveEvent(self, event):
+        self.anchorClicked.connect(self._on_anchor_clicked)
+        self.document().documentLayout().documentSizeChanged.connect(self._sync_height)
+
+        self.setHtml(self._html_builder(""))
+        self._index_link_ranges()
+        self._sync_height()
+
+    def text(self) -> str:
+        """Returns the rendered HTML for read-only inspection."""
+        return self.toHtml()
+
+    def _index_link_ranges(self) -> None:
+        ranges: dict[str, list[tuple[int, int]]] = {}
+        doc = self.document()
+        block = doc.begin()
+        while block.isValid():
+            it = block.begin()
+            while not it.atEnd():
+                frag = it.fragment()
+                if frag.isValid():
+                    fmt = frag.charFormat()
+                    href = fmt.anchorHref() if fmt.isAnchor() else ""
+                    if href:
+                        start = frag.position()
+                        end = start + frag.length()
+                        ranges.setdefault(href, []).append((start, end))
+                it += 1
+            block = block.next()
+        self._link_ranges = ranges
+
+    def _set_link_underline(self, href: str, underlined: bool) -> None:
+        spans = self._link_ranges.get(href)
+        if not spans:
+            return
+        doc = self.document()
+        for start, end in spans:
+            cursor = QTextCursor(doc)
+            cursor.setPosition(start)
+            cursor.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+            fmt = cursor.charFormat()
+            if fmt.fontUnderline() != underlined:
+                fmt.setFontUnderline(underlined)
+                cursor.setCharFormat(fmt)
+
+    @Slot()
+    def _sync_height(self) -> None:
+        vp_width = self.viewport().width()
+        if vp_width > 0:
+            self.document().setTextWidth(float(vp_width))
+        doc_h = round(self.document().size().height())
+        if doc_h > 0:
+            self.setFixedHeight(doc_h + 4)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._sync_height()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._sync_height()
+
+    def mouseMoveEvent(self, event) -> None:
+        href = self.anchorAt(event.position().toPoint())
+        if href != self._hovered_url:
+            if self._hovered_url:
+                self._set_link_underline(self._hovered_url, False)
+            self._hovered_url = href
+            if href:
+                self._set_link_underline(href, True)
+                self.viewport().setCursor(Qt.CursorShape.PointingHandCursor)
+            else:
+                self.viewport().unsetCursor()
         super().mouseMoveEvent(event)
-        if self._hovered_url:
-            self.setCursor(Qt.CursorShape.PointingHandCursor)
 
-    def leaveEvent(self, event):
-        super().leaveEvent(event)
+    def leaveEvent(self, event) -> None:
         if self._hovered_url:
+            self._set_link_underline(self._hovered_url, False)
             self._hovered_url = ""
-            self._refresh()
-        self.unsetCursor()
+        self.viewport().unsetCursor()
+        super().leaveEvent(event)
 
-    @Slot(str)
-    def _on_link_hovered(self, url: str):
-        if self._hovered_url != url:
-            self._hovered_url = url
-            self._refresh()
-
-    @Slot(str)
-    def _on_link_activated(self, url: str):
+    @Slot(QUrl)
+    def _on_anchor_clicked(self, url: QUrl) -> None:
+        url_str = url.toString()
         if self._on_link_activated_cb:
-            self._on_link_activated_cb(url)
+            self._on_link_activated_cb(url_str)
         else:
-            target = url.split("#", maxsplit=1)[0] if "#" in url else url
+            target = url_str.split("#", maxsplit=1)[0] if "#" in url_str else url_str
             if target:
-                webbrowser.open(target)
-
-    def _refresh(self):
-        self.setText(self._html_builder(self._hovered_url))
-        if self._hovered_url:
-            self.setCursor(Qt.CursorShape.PointingHandCursor)
-        else:
-            self.unsetCursor()
+                open_external_url(target)
 
 
 _KNOWN_LICENSE_HEADERS = {
@@ -129,6 +192,8 @@ _KNOWN_LICENSE_HEADERS = {
 
 def format_plain_license(raw_text: str, text_color: str, is_dark: bool) -> str:
     """Format plain-text license into HTML with centered title/section headers."""
+    pal = get_theme_palette("dark" if is_dark else "light")
+    hr_color = pal.border_about_card if is_dark else "#D0D7DE"
     lines = raw_text.splitlines()
     body_parts = []
     for line in lines:
@@ -143,7 +208,6 @@ def format_plain_license(raw_text: str, text_color: str, is_dark: bool) -> str:
         )
 
         if stripped.startswith("=") and len(stripped) >= 20:
-            hr_color = "#3A3A3A" if is_dark else "#D0D7DE"
             body_parts.append(
                 f"<hr style='border:0; border-top:1px solid {hr_color}; margin:16px 0;'>"
             )
@@ -160,10 +224,8 @@ def format_plain_license(raw_text: str, text_color: str, is_dark: bool) -> str:
                 )
 
     content_html = "".join(body_parts)
-    font_family = "Consolas, 'Courier New', monospace"
-    bg_color = "#242424" if is_dark else "#F8F9FA"
     return (
-        f'<html><body style="background-color:{bg_color}; font-family:{font_family}; font-size:12px; '
+        f'<html><body style="background-color:{pal.bg_viewer}; font-family:{FONT_FAMILY_MONO}; font-size:12px; '
         f'line-height:140%; color:{text_color}; margin:0; padding:0;">'
         f"{content_html}</body></html>"
     )
@@ -196,7 +258,7 @@ class LicenseTextBrowser(QTextBrowser):
                     return
                 block = block.next()
         elif url_str.startswith(("http://", "https://")):
-            webbrowser.open(url_str)
+            open_external_url(url_str)
 
 
 class LicenseViewerDialog(QDialog):
@@ -217,7 +279,6 @@ class LicenseViewerDialog(QDialog):
         dialog_title = f"{title} - {loc_manager.tr('About.TabLicenses', 'Licenses')}"
         self.setWindowTitle(dialog_title)
         self.setModal(True)
-        self.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
 
         screen = self.screen() or QGuiApplication.primaryScreen()
         avail_geo = screen.availableGeometry() if screen else None
@@ -232,6 +293,7 @@ class LicenseViewerDialog(QDialog):
         self.setMinimumSize(420, 320)
 
         is_dark = theme_manager.current_theme == "dark"
+        pal_tokens = get_theme_palette("dark" if is_dark else "light")
         icon_path = ICON_DARK_PATH if is_dark else ICON_LIGHT_PATH
         if os.path.exists(icon_path):
             self.setWindowIcon(QIcon(icon_path))
@@ -242,26 +304,21 @@ class LicenseViewerDialog(QDialog):
         )
         if is_rtl:
             self.setLayoutDirection(Qt.LayoutDirection.RightToLeft)
-            font_family = "Rubik, Segoe UI Arabic, Segoe UI, Tahoma, sans-serif"
+            font_family = FONT_FAMILY_RTL
         else:
             self.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
-            font_family = (
-                "Rubik, Segoe UI, Segoe UI Arabic, Yu Gothic UI, Microsoft YaHei UI, "
-                "Microsoft JhengHei UI, Malgun Gothic, Nirmala UI, Leelawadee UI, Meiryo UI, Meiryo, sans-serif"
-            )
+            font_family = FONT_FAMILY_LTR
 
-        text_color = "#E0E0E0" if is_dark else "#121212"
+        text_color = pal_tokens.text_dialog
 
-        # Header Row: Title on the left/right, and LinkButton next to it
+        # Header Row: Title on the leading side, and LinkButton next to it
         header_layout = QHBoxLayout()
         header_layout.setContentsMargins(0, 0, 0, 0)
         header_layout.setSpacing(10)
 
         title_label = QLabel(title)
+        title_label.setObjectName("LicenseDialogTitle")
         title_label.setWordWrap(True)
-        title_label.setStyleSheet(
-            f"font-size: 16px; font-weight: 700; color: {text_color}; font-family: {font_family};"
-        )
         header_layout.addWidget(title_label, 1, Qt.AlignmentFlag.AlignVCenter)
 
         # External Link Button in Header (matching About section LinkButtons)
@@ -275,9 +332,7 @@ class LicenseViewerDialog(QDialog):
             self.btn_open_online = StatefulButton(
                 f"  {loc_manager.tr('About.BtnOpenOnline', 'Open Online')}",
                 theme_manager=theme_manager,
-                icon_path=resource_path(
-                    os.path.join("assets", "icons", "external-link.svg")
-                ),
+                icon_path=icon("external-link.svg"),
                 **link_colors,
             )
             self.btn_open_online.setObjectName("LinkButton")
@@ -287,19 +342,19 @@ class LicenseViewerDialog(QDialog):
             )
 
         # Text Viewer (LicenseTextBrowser for selectable, rich/markdown or monospace view)
-        self.text_browser = LicenseTextBrowser(self)
+        # Defer parenting until layout insertion so header btn_open_online stays first in tab order.
+        self.text_browser = LicenseTextBrowser()
         self.text_browser.setObjectName("LicenseTextBrowser")
         self.text_browser.setFrameShape(QFrame.Shape.NoFrame)
         self.text_browser.setReadOnly(True)
         self.text_browser.setOpenExternalLinks(False)
         self.text_browser.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
-        self.text_edit = self.text_browser  # Compatibility alias
 
         # Explicit palette prevents native Windows 11 base color from showing through
-        bg_qcolor = QColor("#242424" if is_dark else "#F8F9FA")
-        text_qcolor = QColor("#E0E0E0" if is_dark else "#1A1D21")
-        accent_qcolor = QColor("#28A745" if is_dark else "#218838")
-        link_qcolor = QColor("#28A745" if is_dark else "#1A7F37")
+        bg_qcolor = QColor(pal_tokens.bg_viewer)
+        text_qcolor = QColor(pal_tokens.text_primary)
+        accent_qcolor = QColor(pal_tokens.accent_focus)
+        link_qcolor = QColor(pal_tokens.accent_link)
 
         pal = self.text_browser.palette()
         pal.setColor(QPalette.ColorRole.Base, bg_qcolor)
@@ -311,61 +366,22 @@ class LicenseViewerDialog(QDialog):
         self.text_browser.setPalette(pal)
         self.text_browser.viewport().setPalette(pal)
 
-        # Set application palette Link role so Qt markdown converter does not default to Windows 11 accent blue (#99ebff)
-        app_inst = QApplication.instance()
-        if isinstance(app_inst, (QApplication, QGuiApplication)):
-            app_pal = app_inst.palette()
-            app_pal.setColor(QPalette.ColorRole.Link, link_qcolor)
-            app_pal.setColor(QPalette.ColorRole.LinkVisited, link_qcolor)
-            app_inst.setPalette(app_pal)
-
         # Detect markdown or formatted HTML
         is_md = is_markdown or text_content.lstrip().startswith("#")
         if is_md:
-            body_bg = "#242424" if is_dark else "#F8F9FA"
-            body_text = "#D0D0D0" if is_dark else "#24292F"
+            h3_color = pal_tokens.text_primary if is_dark else pal_tokens.text_md_body
             md_css = (
-                f"body {{ background-color: {body_bg}; color: {body_text}; font-family: {font_family}; }} "
-                "h1 { font-size: 18px; font-weight: 700; color: #FFFFFF; margin-top: 0; margin-bottom: 12px; } "
-                "h2 { font-size: 15px; font-weight: 700; color: #FFFFFF; margin-top: 16px; margin-bottom: 8px; } "
-                "h3 { font-size: 13px; font-weight: 600; color: #E0E0E0; margin-top: 12px; margin-bottom: 6px; } "
-                "p, li { font-size: 13px; line-height: 150%; color: #D0D0D0; } "
-                "a { color: #28A745; text-decoration: none; } "
-                "blockquote { border-left: 3px solid #28A745; margin: 8px 0; padding-left: 10px; color: #9E9E9E; } "
-                "code { font-family: Consolas, monospace; font-size: 12px; color: #28A745; }"
-                if is_dark
-                else f"body {{ background-color: {body_bg}; color: {body_text}; font-family: {font_family}; }} "
-                "h1 { font-size: 18px; font-weight: 700; color: #121212; margin-top: 0; margin-bottom: 12px; } "
-                "h2 { font-size: 15px; font-weight: 700; color: #121212; margin-top: 16px; margin-bottom: 8px; } "
-                "h3 { font-size: 13px; font-weight: 600; color: #24292F; margin-top: 12px; margin-bottom: 6px; } "
-                "p, li { font-size: 13px; line-height: 150%; color: #24292F; } "
-                "a { color: #1A7F37; text-decoration: none; } "
-                "blockquote { border-left: 3px solid #1A7F37; margin: 8px 0; padding-left: 10px; color: #57606A; } "
-                "code { font-family: Consolas, monospace; font-size: 12px; color: #0969DA; }"
+                f"body {{ background-color: {pal_tokens.bg_viewer}; color: {pal_tokens.text_md_body}; font-family: {font_family}; }} "
+                f"h1 {{ font-size: 18px; font-weight: 700; color: {pal_tokens.text_md_heading}; margin-top: 0; margin-bottom: 12px; }} "
+                f"h2 {{ font-size: 15px; font-weight: 700; color: {pal_tokens.text_md_heading}; margin-top: 16px; margin-bottom: 8px; }} "
+                f"h3 {{ font-size: 13px; font-weight: 600; color: {h3_color}; margin-top: 12px; margin-bottom: 6px; }} "
+                f"p, li {{ font-size: 13px; line-height: 150%; color: {pal_tokens.text_md_body}; }} "
+                f"a {{ color: {pal_tokens.accent_link}; text-decoration: none; }} "
+                f"blockquote {{ border-left: 3px solid {pal_tokens.accent_link}; margin: 8px 0; padding-left: 10px; color: {pal_tokens.text_md_quote}; }} "
+                f"code {{ font-family: {FONT_FAMILY_MONO}; font-size: 12px; color: {pal_tokens.text_md_code}; }}"
             )
             self.text_browser.document().setDefaultStyleSheet(md_css)
             self.text_browser.setMarkdown(text_content)
-
-            # Ensure all markdown link anchors explicitly carry the brand link color
-            doc = self.text_browser.document()
-            block = doc.begin()
-            while block.isValid():
-                it = block.begin()
-                while not it.atEnd():
-                    fragment = it.fragment()
-                    if fragment.isValid():
-                        fmt = fragment.charFormat()
-                        if fmt.isAnchor():
-                            cursor = QTextCursor(doc)
-                            cursor.setPosition(fragment.position())
-                            cursor.setPosition(
-                                fragment.position() + fragment.length(),
-                                QTextCursor.MoveMode.KeepAnchor,
-                            )
-                            fmt.setForeground(link_qcolor)
-                            cursor.setCharFormat(fmt)
-                    it += 1
-                block = block.next()
         else:
             self.text_browser.setHtml(
                 format_plain_license(text_content, text_color, is_dark)
@@ -380,13 +396,12 @@ class LicenseViewerDialog(QDialog):
 
         if self.btn_open_online:
             self.setTabOrder(self.btn_open_online, self.text_browser)
-            self.setTabOrder(self.text_browser, self.btn_open_online)
         self.text_browser.setFocus()
 
     @Slot()
     def _on_open_online_clicked(self) -> None:
         if self.online_url:
-            webbrowser.open(self.online_url)
+            open_external_url(self.online_url)
 
 
 LICENSE_METADATA = {

@@ -50,6 +50,20 @@ jobs:
       - name: Type check with pyrefly
         run: uv run pyrefly check
 
+      - name: Check C formatting and strict native build
+        run: |
+          $llvmBin = "C:\Program Files\LLVM\bin"
+          if (Test-Path $llvmBin) { $env:PATH = "$llvmBin;$env:PATH" }
+          if (Get-Command clang-format -ErrorAction SilentlyContinue) {
+            clang-format --dry-run --Werror native/_ymu_inject.c
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          } else {
+            Write-Host "::notice::clang-format not found on runner; skipping C style check."
+          }
+          $cBuildDir = Join-Path $env:RUNNER_TEMP "ymu_c_check"
+          uv run python setup.py build_ext --force --build-lib "$cBuildDir\lib" --build-temp "$cBuildDir\tmp"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
       - name: Verify Version Sync
         run: |
           $pyproject = Get-Content pyproject.toml -Raw
@@ -94,7 +108,7 @@ jobs:
 
       - name: Build Executable
         run: |
-          uv run python -m nuitka --onefile --onefile-tempdir-spec="{CACHE_DIR}/{COMPANY}/{PRODUCT}/{VERSION}" --enable-plugin=pyside6 --noinclude-qt-translations --noinclude-qt-plugins=tls --noinclude-dlls=*pdf* --noinclude-dlls=*Qt6Network* --noinclude-dlls=*direct2d* --noinclude-dlls=*jpeg* --noinclude-dlls=*webp* --noinclude-dlls=*tiff* --noinclude-dlls=*icns* --noinclude-dlls=*tga* --noinclude-dlls=*offscreen* --noinclude-dlls=*minimal* --noinclude-dlls=*qgif* --noinclude-dlls=*qwbmp* --nofollow-import-to=PySide6.QtNetwork --noinclude-unittest-mode=nofollow --noinclude-pydoc-mode=nofollow --noinclude-pytest-mode=nofollow --noinclude-setuptools-mode=nofollow --standalone --windows-icon-from-ico=src/assets/icons/ymu.ico --include-data-dir=src/assets=assets --include-data-dir=src/ui/styles=ui/styles --windows-console-mode=disable --assume-yes-for-downloads --output-dir=dist --company-name="YMU" --product-name="YMU" --file-version="${{ steps.meta.outputs.version }}" --product-version="${{ steps.meta.outputs.version }}" --file-description="YimMenuUpdater" --copyright="github.com/NiiV3AU/YMU - ${{ steps.meta.outputs.year }}" --output-filename=YMU.exe --lto=yes src/main.py 2>&1 | Tee-Object -FilePath nuitka_build.log
+          uv run python -m nuitka --onefile --onefile-tempdir-spec="{CACHE_DIR}/{COMPANY}/{PRODUCT}/{VERSION}" --enable-plugin=pyside6 --noinclude-qt-translations --noinclude-qt-plugins=tls --noinclude-dlls=*pdf* --noinclude-dlls=*Qt6Network* --noinclude-dlls=*direct2d* --noinclude-dlls=*jpeg* --noinclude-dlls=*webp* --noinclude-dlls=*tiff* --noinclude-dlls=*icns* --noinclude-dlls=*tga* --noinclude-dlls=*offscreen* --noinclude-dlls=*minimal* --noinclude-dlls=*qgif* --noinclude-dlls=*qwbmp* --nofollow-import-to=PySide6.QtNetwork --noinclude-unittest-mode=nofollow --noinclude-pydoc-mode=nofollow --noinclude-pytest-mode=nofollow --noinclude-setuptools-mode=nofollow --windows-icon-from-ico=src/assets/icons/ymu.ico --include-data-dir=src/assets=assets --include-data-dir=src/ui/styles=ui/styles --windows-console-mode=disable --assume-yes-for-downloads --output-dir=dist --company-name="YMU" --product-name="YMU" --file-version="${{ steps.meta.outputs.version }}" --product-version="${{ steps.meta.outputs.version }}" --file-description="YimMenuUpdater" --copyright="github.com/NiiV3AU/YMU - ${{ steps.meta.outputs.year }}" --output-filename=YMU.exe --lto=yes src/main.py 2>&1 | Tee-Object -FilePath nuitka_build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify DLL Exclusions

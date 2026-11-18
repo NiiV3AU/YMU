@@ -8,14 +8,20 @@ import time
 from logging.handlers import RotatingFileHandler
 from typing import Any
 
-if __name__ == "__main__":
+
+def _maybe_run_elevated_cli() -> None:
+    """Executes elevated commandline.txt CLI subcommands before importing Qt."""
     from core.game.commandline import run_elevated_commandline_cli
 
-    _cli_exit = run_elevated_commandline_cli(sys.argv[1:])
-    if _cli_exit is not None:
-        sys.exit(_cli_exit)
+    cli_exit = run_elevated_commandline_cli(sys.argv[1:])
+    if cli_exit is not None:
+        sys.exit(cli_exit)
 
-from PySide6.QtCore import Qt, QTimer
+
+if __name__ == "__main__":
+    _maybe_run_elevated_cli()
+
+from PySide6.QtCore import QAbstractNativeEventFilter, Qt, QTimer
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QApplication
 
@@ -32,6 +38,7 @@ from core.paths import (
     resource_path,
 )
 from core.worker_manager import WorkerManager
+from ui.app_bus import get_app_bus
 from ui.i18n.localization_manager import LocalizationManager
 from ui.main_window import MainWindow
 from ui.styles.theme_manager import ThemeManager
@@ -171,12 +178,38 @@ def cleanup_legacy_ymu_dir():
         logger.error(f"Failed to clean up legacy './ymu' folder: {e}")
 
 
-def main():
-    from core.game.commandline import run_elevated_commandline_cli
+class _WindowsThemeChangeFilter(QAbstractNativeEventFilter):
+    """Forwards OS WM_SETTINGCHANGE ('ImmersiveColorSet') to MainWindow even when colorScheme is set."""
 
-    cli_exit = run_elevated_commandline_cli(sys.argv[1:])
-    if cli_exit is not None:
-        sys.exit(cli_exit)
+    _WM_SETTINGCHANGE = 0x001A
+
+    def __init__(self, window: MainWindow) -> None:
+        super().__init__()
+        self._window = window
+
+    def nativeEventFilter(self, eventType: Any, message: Any) -> tuple[bool, int]:
+        if IS_WINDOWS and eventType == b"windows_generic_MSG" and message is not None:
+            import ctypes.wintypes
+
+            try:
+                msg = ctypes.wintypes.MSG.from_address(int(message))
+                if (
+                    msg.message == self._WM_SETTINGCHANGE
+                    and msg.wParam == 0
+                    and msg.lParam > 0xFFFF
+                    and ctypes.wstring_at(msg.lParam) == "ImmersiveColorSet"
+                ):
+                    QTimer.singleShot(
+                        0, self._window, self._window.on_system_color_scheme_changed
+                    )
+            except (OSError, ValueError, TypeError):
+                pass
+        return (False, 0)
+
+
+def main():
+    if __name__ != "__main__":
+        _maybe_run_elevated_cli()
 
     ensure_runtime_directories()
     setup_logging()
@@ -187,9 +220,13 @@ def main():
     cleanup_legacy_ymu_dir()
 
     app = QApplication(sys.argv)
+    app.setOrganizationName("YMU")
+    app.setApplicationName("YimMenuUpdater")
+    app.setApplicationVersion(LOCAL_VERSION)
     app.setEffectEnabled(Qt.UIEffect.UI_AnimateCombo, False)
     cleanup_updater()
-    worker_manager = WorkerManager()
+    worker_manager = WorkerManager(app)
+    app_bus = get_app_bus(app)
     focus_filter = FocusStealingFilter(app)
     app.installEventFilter(focus_filter)
     font_dir = resource_path(os.path.join("assets", "fonts"))
@@ -220,15 +257,21 @@ def main():
         theme_manager=theme_manager,
         worker_manager=worker_manager,
         loc_manager=loc_manager,
+        app_bus=app_bus,
     )
+    app_bus.close_requested.connect(window.close)
     app.styleHints().colorSchemeChanged.connect(window.on_system_color_scheme_changed)
-    update_app_icon(app, window, theme=theme_manager.current_theme)
+    native_theme_filter = _WindowsThemeChangeFilter(window) if IS_WINDOWS else None
+    if native_theme_filter is not None:
+        app.installNativeEventFilter(native_theme_filter)
     window.show()
-    QTimer.singleShot(100, window.show_when_ready)
+    QTimer.singleShot(0, window, window.finalize_startup_ui)
     exit_code = 0
     try:
         exit_code = app.exec()
     finally:
+        if native_theme_filter is not None:
+            app.removeNativeEventFilter(native_theme_filter)
         app.removeEventFilter(focus_filter)
         if not worker_manager.cleanup():
             logger.warning(

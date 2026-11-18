@@ -4,6 +4,7 @@ import logging
 import os
 import re
 import shutil
+import tempfile
 import threading
 import time
 from typing import TYPE_CHECKING
@@ -23,27 +24,6 @@ logger = logging.getLogger(__name__)
 PRIMARY_LANG_URL = "https://ymu.pages.dev/translations.json"
 FALLBACK_LANG_URL = (
     "https://api.github.com/repos/NiiV3AU/YMU/contents/translations.json"
-)
-
-SUPPORTED_LOCALES: frozenset[str] = frozenset(
-    {
-        "en_US",
-        "de_DE",
-        "nl_NL",
-        "fr_FR",
-        "es_ES",
-        "pt_BR",
-        "pl_PL",
-        "ru_RU",
-        "uk_UA",
-        "tr_TR",
-        "zh_Hans",
-        "zh_Hant",
-        "zh_TW",
-        "ja_JP",
-        "ko_KR",
-        "ar_SA",
-    }
 )
 
 # A local translations.json may add new locales at runtime, using POSIX underscore
@@ -161,7 +141,11 @@ FALLBACK_DATA = {
             },
             "Error": {
                 "RateLimited": "GitHub API rate limit reached. Please try again in {0} minutes.",
+                "RateLimitedGeneric": "GitHub API rate limit reached. Please try again later.",
                 "FileLocked": "YimMenu.dll is currently in use by GTA V or another process. Please close GTA V and try again.",
+                "SecurityError": "Security verification failed: {0}",
+                "NetworkError": "Network error while contacting GitHub. Please check your internet connection and try again.",
+                "InvalidResponse": "Received an invalid response from GitHub. Please try again later.",
             },
         },
         "Inject": {
@@ -328,6 +312,7 @@ FALLBACK_DATA = {
                 "NoCachesMsg": "No cache files found to clear.",
                 "LuaSafeModeEnabled": "{0} script(s) moved to disabled (Safe Mode).",
                 "LuaSafeModeDisabled": "{0} script(s) re-enabled.",
+                "LuaMoveFailed": "Could not move script(s):\n{0}",
             },
             "Notice": {
                 "LegacyOnly": "Only available in YimMenu Legacy",
@@ -405,15 +390,16 @@ class LocalizationManager(QObject):
     layout_direction_changed = Signal(Qt.LayoutDirection)
     locale_changed = Signal(str)
 
-    def __init__(self, worker_manager: "WorkerManager | None" = None):
-        super().__init__()
-        global _instance
-        _instance = self
+    def __init__(
+        self,
+        worker_manager: "WorkerManager | None" = None,
+        parent: QObject | None = None,
+    ):
+        super().__init__(parent)
         self.worker_manager = worker_manager
         self.config = get_config()
         self.active_locale = self.config.get_locale()
         self._lock = threading.RLock()
-        self._is_updating = False
 
         self.data: dict = copy.deepcopy(FALLBACK_DATA)
         self.load_local_file()
@@ -604,15 +590,16 @@ class LocalizationManager(QObject):
             try:
                 with open(bundled_path, encoding="utf-8-sig") as f:
                     loaded_data = json.load(f)
-                    if isinstance(
-                        loaded_data, dict
-                    ) and self._validate_translation_payload(loaded_data):
+                if isinstance(loaded_data, dict) and self._validate_translation_payload(
+                    loaded_data
+                ):
+                    with self._lock:
                         self.data = self._deep_merge(self.data, loaded_data)
-                        logger.info("Bundled translations.json loaded.")
-                    elif isinstance(loaded_data, dict):
-                        logger.warning(
-                            "Bundled translations.json failed schema validation; skipping."
-                        )
+                    logger.info("Bundled translations.json loaded.")
+                elif isinstance(loaded_data, dict):
+                    logger.warning(
+                        "Bundled translations.json failed schema validation; skipping."
+                    )
             except (OSError, json.JSONDecodeError, UnicodeDecodeError) as e:
                 logger.error(f"Failed to load bundled translations.json: {e}")
 
@@ -627,7 +614,8 @@ class LocalizationManager(QObject):
                 )
                 self._quarantine_local_file(LOCAL_FILE_PATH)
                 return
-            self.data = self._deep_merge(self.data, loaded_data)
+            with self._lock:
+                self.data = self._deep_merge(self.data, loaded_data)
             logger.info("Local translations.json loaded.")
         except (OSError, json.JSONDecodeError, UnicodeDecodeError) as e:
             logger.error(
@@ -649,10 +637,12 @@ class LocalizationManager(QObject):
         self, cancel_event: threading.Event | None = None
     ) -> tuple[bool, str, bool]:
         """Worker task executed via WorkerManager."""
-        tmp_path = LOCAL_FILE_TMP_PATH
+        tmp_path: str | None = None
         try:
             urls = [PRIMARY_LANG_URL, FALLBACK_LANG_URL]
-            response = None
+            remote_data: object = None
+            got_response = False
+            last_status: int | None = None
             last_error: Exception | None = None
             headers = {"User-Agent": USER_AGENT}
 
@@ -671,8 +661,10 @@ class LocalizationManager(QObject):
                         cancel_event=cancel_event,
                     ) as resp:
                         if resp.status_code == 200:
-                            response = resp
+                            remote_data = resp.json()
+                            got_response = True
                             break
+                        last_status = resp.status_code
                         logger.warning(
                             f"Translation fetch from {url} returned HTTP {resp.status_code}"
                         )
@@ -682,20 +674,19 @@ class LocalizationManager(QObject):
                         return (False, "Operation cancelled", False)
                     logger.warning(f"Failed to fetch translations from {url}: {e}")
                     last_error = e
-                except (requests.RequestException, OSError) as e:
+                except (requests.RequestException, OSError, ValueError) as e:
                     logger.warning(f"Failed to fetch translations from {url}: {e}")
                     last_error = e
 
-            if response is None or response.status_code != 200:
+            if not got_response:
                 err_msg = (
                     str(last_error)
                     if last_error
-                    else f"HTTP Error: {response.status_code if response else 'Unavailable'}"
+                    else f"HTTP Error: {last_status if last_status is not None else 'Unavailable'}"
                 )
                 logger.warning(f"Remote translations unavailable: {err_msg}")
                 return (False, err_msg, False)
 
-            remote_data = response.json()
             if isinstance(remote_data, dict) and self._validate_translation_payload(
                 remote_data
             ):
@@ -708,16 +699,26 @@ class LocalizationManager(QObject):
                     )
                     return (True, msg, False)
                 logger.info("New translations detected. Updating local file...")
-                os.makedirs(os.path.dirname(LOCAL_FILE_PATH), exist_ok=True)
-                with open(tmp_path, "w", encoding="utf-8", newline="\n") as f:
+                target_dir = os.path.dirname(os.path.abspath(LOCAL_FILE_PATH))
+                os.makedirs(target_dir, exist_ok=True)
+                with tempfile.NamedTemporaryFile(
+                    mode="w",
+                    encoding="utf-8",
+                    newline="\n",
+                    dir=target_dir,
+                    prefix=f".{os.path.basename(LOCAL_FILE_PATH)}.",
+                    suffix=".tmp",
+                    delete=False,
+                ) as f:
+                    tmp_path = f.name
                     json.dump(remote_data, f, indent=4, ensure_ascii=False)
                     f.flush()
                     os.fsync(f.fileno())
                 os.replace(tmp_path, LOCAL_FILE_PATH)
+                tmp_path = None
                 with self._lock:
                     merged = self._deep_merge(self.data, remote_data)
                     already_loaded = merged == self.data
-                    self.data = merged
                 if already_loaded:
                     msg = self.tr(
                         "Settings.Notify.LangUpToDate",
@@ -739,7 +740,7 @@ class LocalizationManager(QObject):
             logger.warning(f"Could not check for translation updates: {e}")
             return (False, str(e), False)
         finally:
-            if os.path.exists(tmp_path):
+            if tmp_path is not None and os.path.exists(tmp_path):
                 try:
                     os.remove(tmp_path)
                 except OSError:
@@ -786,10 +787,12 @@ class LocalizationManager(QObject):
 
 
 _instance: LocalizationManager | None = None
+_instance_lock = threading.Lock()
 
 
 def get_localization_manager() -> LocalizationManager:
     global _instance
-    if _instance is None:
-        _instance = LocalizationManager()
-    return _instance
+    with _instance_lock:
+        if _instance is None:
+            _instance = LocalizationManager()
+        return _instance

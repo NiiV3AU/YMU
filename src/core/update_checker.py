@@ -30,14 +30,48 @@ def _set_cached(result: tuple[str, str], ttl: float, current_time: float) -> Non
         _update_cache[REPO] = (result, current_time + ttl)
 
 
-def parse_version_tuple(v: str) -> tuple[int, int, int]:
-    """Parse a semantic or tagged version string like 'v1.2.3', 'release-1.2.0', or '1.0' into a 3-tuple (major, minor, patch)."""
-    match = re.search(r"(\d+(?:\.\d+)*)", v.strip())
+_VERSION_RE = re.compile(
+    r"(\d+(?:\.\d+)*)(?:-([0-9A-Za-z.-]+)|([A-Za-z][0-9A-Za-z.-]*))?(?:\+[0-9A-Za-z.-]+)?"
+)
+
+VersionChunk = tuple[int, int, str]
+VersionKey = tuple[
+    tuple[int, ...],
+    int,
+    tuple[tuple[VersionChunk, ...], ...],
+]
+
+
+def _parse_prerelease(tag: str) -> tuple[tuple[VersionChunk, ...], ...]:
+    parts: list[tuple[VersionChunk, ...]] = []
+    for ident in tag.split("."):
+        if not ident:
+            continue
+        if ident.isdigit():
+            parts.append(((0, int(ident), ""),))
+            continue
+        chunks = tuple(
+            (0, int(tok), "") if tok.isdigit() else (1, 0, tok.lower())
+            for tok in re.findall(r"\d+|[A-Za-z]+|[^A-Za-z0-9]+", ident)
+        )
+        parts.append(chunks)
+    return tuple(parts)
+
+
+def parse_version_tuple(v: str) -> VersionKey:
+    """Parse a semantic or tagged version string into a comparable tuple supporting >3 segments and pre-releases."""
+    match = _VERSION_RE.search(v.strip())
     if not match:
-        return (0, 0, 0)
-    nums = [int(n) for n in match.group(1).split(".")][:3]
-    nums += [0] * max(0, 3 - len(nums))
-    return (nums[0], nums[1], nums[2])
+        return ((0, 0, 0), 1, ())
+    nums = [int(n) for n in match.group(1).split(".")]
+    while len(nums) > 3 and nums[-1] == 0:
+        nums.pop()
+    while len(nums) < 3:
+        nums.append(0)
+    pre_tag = match.group(2) or match.group(3)
+    if pre_tag:
+        return (tuple(nums), 0, _parse_prerelease(pre_tag))
+    return (tuple(nums), 1, ())
 
 
 def check_for_updates(
@@ -50,7 +84,7 @@ def check_for_updates(
     if cancel_event is not None and cancel_event.is_set():
         return (STATUS_ERROR, "Cancelled")
 
-    current_time = time.time()
+    current_time = time.monotonic()
 
     with _update_cache_lock:
         if REPO in _update_cache:
@@ -75,13 +109,13 @@ def check_for_updates(
 
         remote_version = latest_release.version_tag
 
-        local = parse_version_tuple(LOCAL_VERSION)
-        remote = parse_version_tuple(remote_version)
-
-        if remote == (0, 0, 0) and not re.search(r"\d+", remote_version):
+        if not _VERSION_RE.search(remote_version.strip()):
             err_res = (STATUS_ERROR, f"Unrecognized version format: {remote_version}")
             _set_cached(err_res, ERROR_CACHE_DURATION_SECONDS, current_time)
             return err_res
+
+        local = parse_version_tuple(LOCAL_VERSION)
+        remote = parse_version_tuple(remote_version)
 
         result = None
         if remote > local:
@@ -106,6 +140,8 @@ def check_for_updates(
         _set_cached(err_res, ttl, current_time)
         return err_res
     except Exception as e:
+        if cancel_event is not None and cancel_event.is_set():
+            return (STATUS_ERROR, "Cancelled")
         logger.exception("Update check failed")
         err_res = (STATUS_ERROR, str(e))
         _set_cached(err_res, ERROR_CACHE_DURATION_SECONDS, current_time)

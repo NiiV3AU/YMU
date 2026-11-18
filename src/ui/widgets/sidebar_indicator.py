@@ -3,13 +3,17 @@ from typing import TYPE_CHECKING
 
 from PySide6.QtCore import (
     QEasingCurve,
+    QEvent,
     QPropertyAnimation,
     QRectF,
     Qt,
     Slot,
 )
-from PySide6.QtGui import QColor, QPainter, QPaintEvent
+from PySide6.QtGui import QColor, QPainter, QPainterPath, QPaintEvent
 from PySide6.QtWidgets import QAbstractButton, QWidget
+
+from ui import utils as ui_utils
+from ui.styles.tokens import RADIUS_MD, get_theme_palette
 
 if TYPE_CHECKING:
     from ui.styles.theme_manager import ThemeManager
@@ -37,6 +41,14 @@ class SidebarIndicator(QWidget):
         self._easing_curve = easing_curve
         self._current_button: QAbstractButton | None = None
 
+        self._bg_color = QColor()
+        self._accent_color = QColor()
+        self._bg_path = QPainterPath()
+        self._bg_path.setCachingEnabled(True)
+        self._pill_rect = QRectF()
+        self._apply_theme_colors(self.theme_manager.current_theme)
+        self._rebuild_geometry_cache()
+
         self.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
 
         self._anim = QPropertyAnimation(self, b"pos", self)
@@ -45,9 +57,37 @@ class SidebarIndicator(QWidget):
 
         self.theme_manager.themeChanged.connect(self._on_theme_changed)
 
+    def _apply_theme_colors(self, theme: str) -> None:
+        pal = get_theme_palette(theme)
+        self._bg_color = QColor(pal.bg_indicator)
+        self._accent_color = QColor(pal.accent)
+
+    def _rebuild_geometry_cache(self) -> None:
+        path = QPainterPath()
+        path.setCachingEnabled(True)
+        path.addRoundedRect(QRectF(self.rect()), float(RADIUS_MD), float(RADIUS_MD))
+        self._bg_path = path
+
+        bar_w = 4.0
+        bar_h = 24.0
+        bar_y = (self.height() - bar_h) / 2.0
+        bar_x = float(self.width() - bar_w - 4.0) if self.isRightToLeft() else 4.0
+        self._pill_rect = QRectF(bar_x, bar_y, bar_w, bar_h)
+
     @Slot(str)
     def _on_theme_changed(self, theme: str):
+        self._apply_theme_colors(theme)
         self.update()
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._rebuild_geometry_cache()
+
+    def changeEvent(self, event: QEvent) -> None:
+        super().changeEvent(event)
+        if event.type() == QEvent.Type.LayoutDirectionChange:
+            self._rebuild_geometry_cache()
+            self.update()
 
     def is_animating(self) -> bool:
         return self._anim.state() == QPropertyAnimation.State.Running
@@ -67,7 +107,12 @@ class SidebarIndicator(QWidget):
         self.resize(geom.size())
 
         target_pos = geom.topLeft()
-        if not animate or not self.isVisible() or self.pos() == target_pos:
+        if (
+            not animate
+            or not self.isVisible()
+            or self.pos() == target_pos
+            or ui_utils.prefers_reduced_motion()
+        ):
             self._anim.stop()
             self.move(target_pos)
             return
@@ -83,23 +128,14 @@ class SidebarIndicator(QWidget):
             self.move_to_button(self._current_button, animate=False)
 
     def paintEvent(self, event: QPaintEvent):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        with QPainter(self) as painter:
+            painter.setRenderHint(QPainter.RenderHint.Antialiasing)
 
-        is_dark = self.theme_manager.current_theme == "dark"
-        bg_color = QColor("#333333") if is_dark else QColor("#E2E5EA")
+            # Capsule background
+            painter.setBrush(self._bg_color)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.drawPath(self._bg_path)
 
-        # Capsule background
-        painter.setBrush(bg_color)
-        painter.setPen(Qt.PenStyle.NoPen)
-        painter.drawRoundedRect(self.rect(), 10, 10)
-
-        # Leading green accent pill
-        painter.setBrush(QColor("#28A745"))
-        bar_w = 4.0
-        bar_h = 24.0
-        bar_y = (self.height() - bar_h) / 2.0
-        is_rtl = self.isRightToLeft()
-        bar_x = float(self.width() - bar_w - 4.0) if is_rtl else 4.0
-
-        painter.drawRoundedRect(QRectF(bar_x, bar_y, bar_w, bar_h), 2.0, 2.0)
+            # Leading green accent pill
+            painter.setBrush(self._accent_color)
+            painter.drawRoundedRect(self._pill_rect, 2.0, 2.0)

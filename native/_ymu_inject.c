@@ -56,7 +56,7 @@ static FARPROC ymu_resolve_loadlibraryw(DWORD *out_err, const char **out_stage) 
 static PyObject *ymu_inject_dll(PyObject *self, PyObject *args) {
     long long pid_ll = 0;
     PyObject *path_obj = NULL;
-    unsigned long timeout_ms = 15000;
+    long long timeout_ll = 15000;
     Py_ssize_t path_chars = 0;
     wchar_t *wide_path = NULL;
     size_t byte_size = 0;
@@ -68,12 +68,20 @@ static PyObject *ymu_inject_dll(PyObject *self, PyObject *args) {
 
     (void)self;
 
-    if (!PyArg_ParseTuple(args, "LO|k:inject_dll", &pid_ll, &path_obj, &timeout_ms)) {
+    if (!PyArg_ParseTuple(args, "LO|L:inject_dll", &pid_ll, &path_obj, &timeout_ll)) {
         return NULL;
     }
 
     if (pid_ll <= 0 || pid_ll > 0xFFFFFFFFLL) {
         PyErr_SetString(PyExc_ValueError, "pid must be a positive 32-bit process ID");
+        return NULL;
+    }
+
+    if (timeout_ll < 0 || timeout_ll > 0xFFFFFFFFLL) {
+        PyErr_SetString(
+            PyExc_ValueError,
+            "timeout_ms must be a non-negative 32-bit integer"
+        );
         return NULL;
     }
 
@@ -109,10 +117,11 @@ static PyObject *ymu_inject_dll(PyObject *self, PyObject *args) {
 
     Py_BEGIN_ALLOW_THREADS
     DWORD target_pid = (DWORD)pid_ll;
+    DWORD timeout_ms = (DWORD)timeout_ll;
     HANDLE h_proc = NULL;
     HANDLE h_thread = NULL;
     LPVOID remote_mem = NULL;
-    int timed_out = 0;
+    int can_free_remote = 1;
     DWORD resolve_err = 0;
     const char *resolve_stage = "LoadLibraryW";
     FARPROC loadlib = ymu_resolve_loadlibraryw(&resolve_err, &resolve_stage);
@@ -133,8 +142,7 @@ static PyObject *ymu_inject_dll(PyObject *self, PyObject *args) {
         PROCESS_CREATE_THREAD
             | PROCESS_QUERY_INFORMATION
             | PROCESS_VM_OPERATION
-            | PROCESS_VM_WRITE
-            | PROCESS_VM_READ,
+            | PROCESS_VM_WRITE,
         FALSE,
         target_pid
     );
@@ -190,10 +198,10 @@ static PyObject *ymu_inject_dll(PyObject *self, PyObject *args) {
         stage = "CreateRemoteThread";
         goto cleanup;
     }
+    can_free_remote = 0;
 
-    wait_res = WaitForSingleObject(h_thread, (DWORD)timeout_ms);
+    wait_res = WaitForSingleObject(h_thread, timeout_ms);
     if (wait_res == WAIT_TIMEOUT) {
-        timed_out = 1;
         status = YMU_INJECT_TIMEOUT;
         result_val = (unsigned long long)thread_id;
         stage = "WaitForSingleObject";
@@ -220,12 +228,13 @@ static PyObject *ymu_inject_dll(PyObject *self, PyObject *args) {
     }
 
     if (exit_code == STILL_ACTIVE) {
-        timed_out = 1;
         status = YMU_INJECT_TIMEOUT;
         result_val = (unsigned long long)thread_id;
         stage = "GetExitCodeThread";
         goto cleanup;
     }
+
+    can_free_remote = 1;
 
     if (exit_code == 0) {
         status = YMU_INJECT_REMOTE_NULL;
@@ -242,7 +251,7 @@ cleanup:
     if (h_thread != NULL) {
         CloseHandle(h_thread);
     }
-    if (remote_mem != NULL && !timed_out) {
+    if (h_proc != NULL && remote_mem != NULL && can_free_remote) {
         VirtualFreeEx(h_proc, remote_mem, 0, MEM_RELEASE);
     }
     if (h_proc != NULL) {

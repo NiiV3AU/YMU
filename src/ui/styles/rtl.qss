@@ -37,5 +37,5 @@ QMenu::icon {
 
 /* --- TYPOGRAPHY (RTL / Arabic Optimization) --- */
 QWidget {
-    font-family: "Rubik", "Segoe UI Arabic", "Segoe UI", "Tahoma", sans-serif;
+    font-family: {FONT_FAMILY_RTL};
 }

@@ -2,7 +2,6 @@
 
 import ctypes
 from ctypes import wintypes
-from typing import Any, cast
 
 # Win32 DLL instances with use_last_error=True to prevent Python VM internals
 # from corrupting thread-local Win32 error codes before inspection.
@@ -10,17 +9,6 @@ kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
 shell32 = ctypes.WinDLL("shell32", use_last_error=True)
 psapi = ctypes.WinDLL("psapi", use_last_error=True)
 user32 = ctypes.WinDLL("user32", use_last_error=True)
-
-# Synchronize ctypes.windll with the use_last_error WinDLL instances so existing
-# tests patching ctypes.windll.* target the exact same DLL instances.
-try:
-    _windll_any = cast("Any", ctypes.windll)
-    _windll_any.kernel32 = kernel32
-    _windll_any.shell32 = shell32
-    _windll_any.psapi = psapi
-    _windll_any.user32 = user32
-except (AttributeError, TypeError):
-    pass
 
 # Win32 API Constants
 TH32CS_SNAPPROCESS = 0x00000002
@@ -39,9 +27,12 @@ REMOTE_THREAD_WAIT_MS = 15000
 ERROR_ACCESS_DENIED = 5
 ERROR_ALREADY_EXISTS = 183
 
+SW_SHOW = 5
 SW_RESTORE = 9
 MB_ICONINFORMATION = 0x40
 MB_ICONERROR = 0x10
+
+WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
 
 
 class PROCESSENTRY32W(ctypes.Structure):
@@ -185,6 +176,27 @@ psapi.GetModuleFileNameExW.restype = wintypes.DWORD
 # user32
 user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
 user32.FindWindowW.restype = wintypes.HWND
+
+user32.EnumWindows.argtypes = [WNDENUMPROC, wintypes.LPARAM]
+user32.EnumWindows.restype = wintypes.BOOL
+
+user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+user32.GetClassNameW.restype = ctypes.c_int
+
+user32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+user32.GetWindowTextLengthW.restype = ctypes.c_int
+
+user32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+user32.GetWindowTextW.restype = ctypes.c_int
+
+user32.GetWindowThreadProcessId.argtypes = [
+    wintypes.HWND,
+    ctypes.POINTER(wintypes.DWORD),
+]
+user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+
+user32.IsIconic.argtypes = [wintypes.HWND]
+user32.IsIconic.restype = wintypes.BOOL
 
 user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
 user32.ShowWindow.restype = wintypes.BOOL

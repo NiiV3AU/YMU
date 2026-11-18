@@ -117,12 +117,17 @@ def launch_game(
 
     if uri:
         try:
-            webbrowser.open(uri)
-            logger.info(f"Successfully sent launch command to '{launcher_key}'.")
-            return f"Launch command sent to {launcher_key}."
+            opened = webbrowser.open(uri)
         except Exception as e:
             logger.exception(f"Failed to open URI for {launcher_key}")
             raise RuntimeError(f"Could not send command to {launcher_key}.") from e
+        if not opened:
+            logger.error(
+                f"webbrowser.open returned False when opening URI for '{launcher_key}'."
+            )
+            raise RuntimeError(f"Could not send command to {launcher_key}.")
+        logger.info(f"Successfully sent launch command to '{launcher_key}'.")
+        return f"Launch command sent to {launcher_key}."
 
     if launcher_key == LauncherKind.ROCKSTAR:
         path = menu_modes.get_install_dir(mode)

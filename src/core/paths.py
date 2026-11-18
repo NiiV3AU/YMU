@@ -97,31 +97,13 @@ def migrate_legacy_dll_dir() -> None:
 
 
 def is_compiled() -> bool:
-    """Detects whether YMU is running as a compiled standalone executable (Nuitka, PyInstaller, etc.)."""
+    """Detects whether YMU is running as a compiled standalone executable (Nuitka or frozen bundle)."""
     import builtins
 
-    return (
+    return bool(
         "__compiled__" in globals()
         or hasattr(builtins, "__compiled__")
         or getattr(sys, "frozen", False)
-        or (
-            bool(sys.argv)
-            and sys.argv[0].lower().endswith(".exe")
-            and not os.path.basename(sys.argv[0])
-            .lower()
-            .startswith(
-                (
-                    "python",
-                    "pytest",
-                    "py.exe",
-                    "coverage",
-                    "uv",
-                    "ruff",
-                    "ty",
-                    "pyrefly",
-                )
-            )
-        )
     )
 
 

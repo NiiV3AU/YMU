@@ -1,0 +1,760 @@
+/***************************************************************************
+ * YMU DESIGN SYSTEM (Shared Tokenized Base Stylesheet)                    *
+ * All colors, radii, fonts, and asset paths are hydrated from tokens.py.  *
+ ***************************************************************************/
+
+/* --- GLOBAL STYLES --- */
+QWidget {
+    color: {TEXT_PRIMARY};
+    font-family: {FONT_FAMILY_LTR};
+    font-size: 16px;
+}
+
+QMainWindow {
+    background-color: {BG_PRIMARY};
+}
+
+/* --- SIDEBAR --- */
+QWidget#Sidebar {
+    background-color: {BG_CARD};
+    border-right: 1px solid {BORDER};
+}
+
+QPushButton#SidebarButton {
+    background-color: transparent;
+    color: {TEXT_MUTED};
+    border: 1px solid transparent;
+    padding: 12px;
+    font-size: 16px;
+    text-align: left;
+    border-radius: {RADIUS_MD}px;
+    margin: 4px 4px;
+}
+
+QPushButton#SidebarButton:hover:enabled:!checked {
+    background-color: {BG_PANEL};
+    color: {TEXT_PRIMARY};
+}
+
+QPushButton#SidebarButton:checked {
+    background-color: transparent;
+    color: {TEXT_EMPHASIS};
+    font-weight: 600;
+    border: 1px solid transparent;
+}
+
+QPushButton#SidebarButton:disabled {
+    background-color: transparent;
+    color: {TEXT_DISABLED};
+}
+
+/* --- PRIMARY BUTTONS --- */
+QPushButton {
+    background-color: {ACCENT};
+    color: #FFFFFF;
+    border: 2px solid transparent;
+    padding: 10px 18px;
+    min-height: 20px;
+    font-weight: 600;
+    font-size: 16px;
+    border-radius: {RADIUS_MD}px;
+}
+
+QPushButton:hover:enabled {
+    background-color: {ACCENT_HOVER};
+}
+
+QPushButton:disabled {
+    background-color: {BG_DISABLED};
+    color: {TEXT_BTN_DISABLED};
+}
+
+/* --- LABELS & DYNAMIC PROPERTY SELECTORS --- */
+QLabel {
+    background-color: transparent;
+}
+
+QLabel:disabled,
+QLabel[unsupported="true"] {
+    color: {TEXT_DISABLED};
+}
+
+QLabel#ModeLegacyLabel[active="true"],
+QLabel#ModeEnhancedLabel[active="true"] {
+    font-weight: 600;
+    color: {TEXT_EMPHASIS};
+}
+
+QLabel#ModeLegacyLabel[active="false"],
+QLabel#ModeEnhancedLabel[active="false"] {
+    font-weight: normal;
+    color: {TEXT_MODE_INACTIVE};
+}
+
+QLabel#FslStatusLabel {
+    font-size: 14px;
+}
+
+QLabel#FslStatusLabel[status="detected"] {
+    color: {ACCENT_DETECTED};
+}
+
+QLabel#FslStatusLabel[status="deprecated"] {
+    color: {WARNING};
+    font-weight: 500;
+}
+
+QLabel#FslStatusLabel[status="missing"] {
+    color: {TEXT_MUTED};
+}
+
+QLabel[toggle_focused="true"] {
+    text-decoration: underline;
+    color: {TEXT_TOGGLE_FOCUSED};
+}
+
+/* --- DIALOG & MESSAGE BOX STYLING --- */
+QDialog,
+QMessageBox {
+    background-color: {BG_CARD};
+}
+
+QMessageBox QLabel,
+QDialog QLabel {
+    color: {TEXT_PRIMARY};
+}
+
+QMessageBox QPushButton {
+    min-width: 80px;
+    padding: 6px 16px;
+    font-size: 14px;
+}
+
+QLabel#AboutTitle {
+    font-size: 18px;
+    font-weight: 700;
+    color: {TEXT_DIALOG};
+}
+
+QLabel#LicenseDialogTitle {
+    font-size: 16px;
+    font-weight: 700;
+    color: {TEXT_DIALOG};
+}
+
+QLabel#VersionBadge {
+    background-color: {BG_BADGE};
+    color: {FG_BADGE};
+    border: 1px solid {BORDER_BADGE};
+    font-size: 12px;
+    font-weight: 600;
+    padding: 2px 6px;
+    border-radius: 4px;
+}
+
+QLabel#DialogSubtitle {
+    font-size: 12px;
+    color: {TEXT_MUTED};
+}
+
+QLabel#RichContentLabel,
+QTextBrowser#RichContentBrowser {
+    color: {TEXT_DIALOG};
+    background: transparent;
+    border: none;
+}
+
+/* --- TOOLTIP STYLING --- */
+QToolTip {
+    background-color: {BG_TOOLTIP};
+    color: {TEXT_PRIMARY};
+    border: 1px solid {BORDER_TOOLTIP};
+    border-radius: {RADIUS_SM}px;
+    padding: 6px 8px;
+    font-size: 12px;
+}
+
+/* --- CONTEXT MENU STYLING --- */
+QMenu {
+    background-color: {BG_CARD};
+    color: {TEXT_PRIMARY};
+    border: 1px solid {BORDER_POPUP};
+    border-radius: 8px;
+    padding: 4px;
+}
+
+QMenu::item {
+    padding: 6px 14px;
+    border-radius: 4px;
+}
+
+QMenu::icon {
+    padding-left: 6px;
+    padding-right: 8px;
+}
+
+QMenu::item:selected {
+    background-color: {BG_HOVER_SUBTLE};
+    color: {TEXT_EMPHASIS};
+}
+
+QMenu::item:disabled {
+    color: {TEXT_DISABLED};
+}
+
+QMenu::separator {
+    height: 1px;
+    background-color: {BORDER};
+    margin: 4px 6px;
+}
+
+/* --- INFO BUTTON --- */
+QPushButton#InfoButton {
+    background-color: transparent;
+    color: {TEXT_MUTED};
+    border: 1px solid {BORDER};
+    border-radius: 18px;
+    padding: 0px;
+    min-width: 36px;
+    max-width: 36px;
+    min-height: 36px;
+    max-height: 36px;
+}
+
+QPushButton#InfoButton:hover:enabled {
+    background-color: {BG_HOVER_SUBTLE};
+    border-color: {BORDER_HOVER};
+    color: {TEXT_PRIMARY};
+}
+
+QPushButton#InfoButton:disabled {
+    background-color: transparent;
+    color: {TEXT_DISABLED};
+    border-color: {BORDER};
+}
+
+/* --- DIALOG TABS & LICENSE VIEWER --- */
+QDialog#AboutDialog,
+QDialog#InfoDialog,
+QDialog#LicenseViewerDialog {
+    background-color: {BG_CARD};
+}
+
+QDialog#LicenseViewerDialog QTextBrowser,
+QDialog#LicenseViewerDialog QTextBrowser#LicenseTextBrowser,
+QTextBrowser#LicenseTextBrowser,
+QDialog#LicenseViewerDialog QPlainTextEdit {
+    background-color: {BG_VIEWER};
+    color: {TEXT_PRIMARY};
+    border: 1px solid {BORDER};
+    border-radius: 8px;
+    padding: 12px;
+    selection-background-color: {ACCENT_FOCUS};
+    selection-color: #FFFFFF;
+}
+
+QDialog#LicenseViewerDialog QTextBrowser QScrollBar:vertical,
+QTextBrowser#LicenseTextBrowser QScrollBar:vertical {
+    background: {BG_VIEWER};
+    width: 8px;
+}
+
+QDialog#LicenseViewerDialog QTextBrowser QScrollBar::handle:vertical,
+QTextBrowser#LicenseTextBrowser QScrollBar::handle:vertical {
+    background: {VIEWER_SCROLLBAR_HANDLE};
+    border-radius: 4px;
+    min-height: 24px;
+}
+
+QDialog#LicenseViewerDialog QTextBrowser QScrollBar::handle:vertical:hover,
+QTextBrowser#LicenseTextBrowser QScrollBar::handle:vertical:hover {
+    background: {VIEWER_SCROLLBAR_HOVER};
+}
+
+QDialog#LicenseViewerDialog QTextBrowser a,
+QTextBrowser#LicenseTextBrowser a {
+    color: {ACCENT_LINK};
+    text-decoration: none;
+}
+
+QDialog#InfoDialog QTabBar::tab,
+QDialog#AboutDialog QTabBar::tab {
+    background-color: transparent;
+    color: {TEXT_MUTED};
+    padding: 8px 16px;
+    border: 1px solid transparent;
+    border-bottom: 2px solid transparent;
+    border-radius: 4px;
+}
+
+QDialog#InfoDialog QTabBar::tab:hover,
+QDialog#AboutDialog QTabBar::tab:hover {
+    color: {TEXT_PRIMARY};
+}
+
+QDialog#InfoDialog QTabBar::tab:selected,
+QDialog#AboutDialog QTabBar::tab:selected {
+    color: {TEXT_EMPHASIS};
+    font-weight: 600;
+    border-bottom: 2px solid {ACCENT};
+}
+
+QDialog#InfoDialog QTabBar::tab:focus,
+QDialog#AboutDialog QTabBar::tab:focus {
+    color: {TEXT_EMPHASIS};
+    border: 1px solid {ACCENT_FOCUS};
+    border-bottom: 2px solid {ACCENT_FOCUS};
+    border-radius: 4px;
+    background-color: {TAB_FOCUS_BG};
+}
+
+QDialog#InfoDialog QTabBar,
+QDialog#AboutDialog QTabBar {
+    background-color: {BG_CARD};
+}
+
+QDialog#InfoDialog QStackedWidget,
+QDialog#AboutDialog QStackedWidget {
+    background-color: {BG_PANEL};
+    border: 1px solid {BORDER};
+    border-radius: {RADIUS_SM}px;
+}
+
+/* --- CONTAINERS & CARDS --- */
+QFrame#CardFrame {
+    background-color: {BG_CARD};
+    border: 1px solid {BORDER};
+    border-radius: {RADIUS_LG}px;
+    padding: 14px;
+}
+
+QWidget#ScrollContainer {
+    background-color: {BG_PRIMARY};
+}
+
+/* --- LINE EDIT STYLING --- */
+QLineEdit {
+    background-color: {BG_INPUT};
+    color: {TEXT_PRIMARY};
+    border: 1px solid {BORDER};
+    border-radius: {RADIUS_MD}px;
+    padding: 10px 14px;
+    min-height: 22px;
+    font-size: 14px;
+    selection-background-color: {ACCENT_FOCUS};
+    selection-color: #FFFFFF;
+}
+
+QLineEdit:hover:enabled {
+    border-color: {BORDER_HOVER};
+}
+
+QLineEdit:disabled {
+    background-color: {BG_DISABLED};
+    color: {TEXT_DISABLED};
+    border-color: {BORDER};
+}
+
+/* --- COMBOBOX STYLING --- */
+QComboBox {
+    background-color: {BG_PANEL};
+    border: 1px solid {BORDER};
+    border-radius: {RADIUS_MD}px;
+    padding: 10px 14px;
+    min-height: 22px;
+    color: {TEXT_PRIMARY};
+}
+
+QComboBox:hover:enabled {
+    border-color: {BORDER_HOVER};
+}
+
+QComboBox:disabled {
+    background-color: {BG_DISABLED};
+    color: {TEXT_DISABLED};
+    border-color: {BORDER};
+}
+
+QComboBox::drop-down {
+    border: none;
+    width: 26px;
+}
+
+QComboBox::down-arrow {
+    image: url("{ASSET_PATH}/chevron-down.svg");
+    width: 20px;
+    height: 20px;
+    padding-right: 10px;
+}
+
+QComboBox QAbstractItemView {
+    background-color: {BG_CARD};
+    border: 1px solid {BORDER};
+    border-radius: {RADIUS_SM}px;
+    padding: 2px;
+    outline: 0px;
+    color: {TEXT_PRIMARY};
+}
+
+QComboBox QAbstractItemView::item {
+    padding: 2px 8px;
+    border-radius: 4px;
+    min-height: 18px;
+    margin: 0px;
+}
+
+QComboBox QAbstractItemView::item:selected,
+QComboBox QAbstractItemView::item:hover {
+    background-color: {BG_HOVER_SUBTLE};
+    color: {TEXT_EMPHASIS};
+}
+
+QLabel#SettingsTitle {
+    font-size: 18px;
+    font-weight: 600;
+    margin-bottom: 10px;
+}
+
+/* --- THEME & LINK BUTTONS --- */
+QPushButton#ThemeButton {
+    background-color: {BG_THEME_BTN};
+    color: {TEXT_MUTED};
+    border: 1px solid {BORDER_THEME_BTN};
+    padding: 10px 18px;
+    min-height: 22px;
+    border-radius: {RADIUS_MD}px;
+}
+
+QPushButton#ThemeButton:hover:enabled {
+    background-color: {BG_THEME_BTN_HOVER};
+    color: {TEXT_THEME_HOVER};
+}
+
+QPushButton#ThemeButton:checked {
+    background-color: {BG_THEME_BTN_CHECKED};
+    color: {FG_THEME_BTN_CHECKED};
+    border-color: {BG_THEME_BTN_CHECKED};
+}
+
+QPushButton#ThemeButton:disabled,
+QPushButton#ThemeButton:checked:disabled {
+    background-color: {BG_DISABLED};
+    color: {TEXT_DISABLED};
+    border-color: {BORDER};
+}
+
+QPushButton#LinkButton {
+    background-color: transparent;
+    color: {TEXT_MUTED};
+    border: 1px solid {BORDER};
+    border-radius: {RADIUS_MD}px;
+    text-align: left;
+    padding: 10px 14px;
+    min-height: 22px;
+}
+
+QPushButton#LinkButton:hover:enabled {
+    background-color: {BG_HOVER_SUBTLE};
+    color: {TEXT_PRIMARY};
+    text-decoration: none;
+}
+
+QPushButton#LinkButton:disabled {
+    background-color: transparent;
+    color: {TEXT_DISABLED};
+    border-color: {BORDER};
+}
+
+/* --- SCROLLBAR STYLING --- */
+QScrollArea {
+    border: none;
+    background: transparent;
+}
+
+QScrollBar:vertical {
+    border: none;
+    background: {SCROLLBAR_TRACK};
+    width: 10px;
+    margin: 0;
+}
+
+QScrollBar::handle:vertical {
+    background: {SCROLLBAR_HANDLE};
+    min-height: 30px;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:vertical:hover {
+    background: {SCROLLBAR_HANDLE_HOVER};
+}
+
+QScrollBar::add-page:vertical,
+QScrollBar::sub-page:vertical {
+    background: none;
+}
+
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical {
+    background: none;
+    border: none;
+    height: 0px;
+}
+
+QScrollBar:horizontal {
+    border: none;
+    background: {SCROLLBAR_TRACK};
+    height: 10px;
+    margin: 0;
+}
+
+QScrollBar::handle:horizontal {
+    background: {SCROLLBAR_HANDLE};
+    min-width: 30px;
+    border-radius: 4px;
+}
+
+QScrollBar::handle:horizontal:hover {
+    background: {SCROLLBAR_HANDLE_HOVER};
+}
+
+QScrollBar::add-page:horizontal,
+QScrollBar::sub-page:horizontal {
+    background: none;
+}
+
+QScrollBar::add-line:horizontal,
+QScrollBar::sub-line:horizontal {
+    background: none;
+    border: none;
+    width: 0px;
+}
+
+QScrollBar::corner {
+    background: transparent;
+}
+
+/* --- LUA MANAGER --- */
+QLabel#DisabledListHeader {
+    color: {DANGER_TEXT};
+    font-size: 14px;
+    font-weight: 600;
+}
+
+QLabel#EnabledListHeader {
+    color: {ACCENT};
+    font-size: 14px;
+    font-weight: 600;
+}
+
+QPushButton#LuaHeaderAction {
+    background-color: transparent;
+    color: {TEXT_MUTED};
+    border: 1px solid {BORDER};
+    border-radius: {RADIUS_SM}px;
+    padding: 0px;
+    min-width: 24px;
+    max-width: 24px;
+    min-height: 24px;
+    max-height: 24px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+QPushButton#LuaHeaderAction:hover:enabled {
+    background-color: {BG_HEADER_ACTION_HOVER};
+    border-color: {BORDER_HOVER};
+    color: {TEXT_PRIMARY};
+}
+
+QPushButton#LuaHeaderAction:disabled {
+    background-color: transparent;
+    color: {TEXT_HEADER_DISABLED};
+    border-color: {BORDER};
+}
+
+QPushButton#RefreshButton {
+    padding: 0px;
+    border: 1px solid {BORDER};
+    background-color: transparent;
+    border-radius: {RADIUS_MD}px;
+}
+
+QPushButton#RefreshButton:hover:enabled {
+    background-color: {BG_HOVER_SUBTLE};
+    border-color: {BORDER_HOVER};
+}
+
+QPushButton#RefreshButton:disabled {
+    background-color: transparent;
+    color: {TEXT_DISABLED};
+    border-color: {BORDER};
+}
+
+QListView#LuaScriptsList:disabled,
+QFrame#CardFrame QListView#LuaScriptsList:disabled {
+    background-color: {BG_DISABLED};
+    color: {TEXT_DISABLED};
+    border-color: {BORDER};
+}
+
+QFrame#CardFrame QListView#LuaScriptsList {
+    font-family: {FONT_FAMILY_MONO};
+    font-size: 14px;
+    background-color: {BG_INPUT};
+    border-radius: 8px;
+    border: 1px solid {BORDER};
+    padding: 2px;
+    outline: 0;
+}
+
+/* --- SIDEBAR FOOTER --- */
+QPushButton#SidebarFooter {
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: {RADIUS_SM}px;
+    color: {TEXT_FOOTER};
+    font-size: 12px;
+    text-align: center;
+    padding: 10px;
+}
+
+QPushButton#SidebarFooter:hover:enabled {
+    color: {TEXT_FOOTER_HOVER};
+}
+
+QPushButton#SidebarFooter:disabled {
+    color: {TEXT_DISABLED};
+}
+
+/* --- RISK PAGE STYLES --- */
+QLabel#RiskTitleLabel {
+    color: {DANGER_TEXT};
+    font-size: 18px;
+    font-weight: 600;
+    qproperty-alignment: 'AlignCenter';
+}
+
+QLabel#RiskInfoLabel {
+    qproperty-alignment: 'AlignCenter';
+    font-size: 14px;
+}
+
+/* --- KEYBOARD FOCUS STYLES --- */
+*:focus {
+    outline: none;
+}
+
+QPushButton:focus {
+    border: 2px solid {TEXT_EMPHASIS};
+}
+
+QPushButton#SidebarButton:focus {
+    border: 1px solid {ACCENT_FOCUS};
+}
+
+QPushButton#SidebarFooter:focus {
+    border: 1px solid {ACCENT_FOCUS};
+    color: {TEXT_PRIMARY};
+}
+
+QPushButton#InfoButton:focus {
+    border: 1px solid {ACCENT_FOCUS};
+    color: {TEXT_PRIMARY};
+}
+
+QPushButton#ThemeButton:focus {
+    border: 1px solid {ACCENT_FOCUS};
+}
+
+QPushButton#ThemeButton:checked:focus {
+    border: 1px solid {ACCENT_FOCUS};
+    background-color: {BG_THEME_BTN_CHECKED};
+    color: {FG_THEME_BTN_CHECKED};
+}
+
+QPushButton#LinkButton:focus {
+    border: 1px solid {ACCENT_FOCUS};
+    background-color: {BG_HEADER_ACTION_HOVER};
+    color: {TEXT_PRIMARY};
+}
+
+QDialog#LicenseViewerDialog QTextBrowser:focus,
+QDialog#LicenseViewerDialog QTextBrowser#LicenseTextBrowser:focus,
+QTextBrowser#LicenseTextBrowser:focus,
+QDialog#LicenseViewerDialog QPlainTextEdit:focus {
+    border: 1px solid {ACCENT_FOCUS};
+}
+
+QComboBox:focus,
+QLineEdit:focus,
+QListView#LuaScriptsList:focus,
+QFrame#CardFrame QListView#LuaScriptsList:focus {
+    border: 1px solid {ACCENT_FOCUS};
+}
+
+QPushButton#LuaHeaderAction:focus {
+    border: 1px solid {ACCENT_FOCUS};
+    color: {TEXT_PRIMARY};
+    background-color: {BG_HEADER_ACTION_HOVER};
+}
+
+QPushButton#RefreshButton:focus {
+    border: 1px solid {ACCENT_FOCUS};
+}
+
+/* --- NOTIFICATION SYSTEM --- */
+QFrame#NotificationCard {
+    background-color: {BG_CARD};
+    border: 1px solid {BORDER};
+    border-radius: {RADIUS_LG}px;
+}
+
+#NotificationCard QLabel#NotificationTitle {
+    font-size: 16px;
+    font-weight: 600;
+    color: {TEXT_PRIMARY};
+}
+
+#NotificationCard QLabel#NotificationMessage {
+    font-size: 14px;
+    color: {TEXT_MUTED};
+}
+
+#NotificationCard QPushButton#NotificationCloseButton {
+    background-color: transparent;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    padding: 0px;
+    min-width: 22px;
+    max-width: 22px;
+    min-height: 22px;
+    max-height: 22px;
+}
+
+#NotificationCard QPushButton#NotificationCloseButton:hover:enabled {
+    background-color: {BG_HOVER_SUBTLE};
+}
+
+#NotificationCard QPushButton#NotificationCloseButton:focus {
+    border-color: {ACCENT_FOCUS};
+}
+
+#NotificationCard QPushButton#NotificationActionButton {
+    background-color: {BG_ACTION_BTN};
+    color: {FG_ACTION_BTN};
+    border: 1px solid {BORDER_ACTION_BTN};
+    border-radius: 4px;
+    padding: 4px 12px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+#NotificationCard QPushButton#NotificationActionButton:hover:enabled {
+    background-color: {ACCENT_FOCUS};
+    border-color: {ACCENT_FOCUS};
+    color: #FFFFFF;
+}
+
+#NotificationCard QPushButton#NotificationActionButton:focus {
+    border: 1px solid {ACCENT_FOCUS};
+}
