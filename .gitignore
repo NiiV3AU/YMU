@@ -3,6 +3,7 @@
 .ruff_cache/
 dist/
 docs/
+.notes/
 __pycache__/
 *.py[cod]
 *$py.class
