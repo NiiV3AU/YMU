@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 from core import lua_manager
 from core import settings as settings_manager
 from core.maintenance import bulk_toggle_scripts
-from core.models import TaskContext
+from core.models import ContextualError, TaskContext
 from core.paths import icon
 from ui.pages.settings.base_card import SettingsCard
 from ui.styles.tokens import DARK_PALETTE, LIGHT_PALETTE
@@ -429,8 +429,9 @@ class LuaManagerCard(SettingsCard):
             self.btn_refresh_luas.setEnabled(False)
             self._refresh_enable_timer.start()
 
-        started = self.worker_manager.run_exclusive(
-            f"lua_scan_{mode.key}",
+        # Not exclusive: a scan already running may predate the change that asks for
+        # this one. The sequence number makes the newest scan win.
+        started = self.worker_manager.run_task(
             self._scan_lua_scripts_worker,
             mode.key,
             mode.appdata_dir,
@@ -450,11 +451,13 @@ class LuaManagerCard(SettingsCard):
         self, result: tuple[str, int, bool, list[str], list[str]]
     ) -> None:
         mode_key, seq, available, disabled_scripts, enabled_scripts = result
+        if seq != self._refresh_seq:
+            return
         self._refresh_worker_pending = False
         self._sync_refresh_button_enabled()
 
         mode = self.get_mode()
-        if seq != self._refresh_seq or mode_key != mode.key:
+        if mode_key != mode.key:
             return
 
         self._scripts_available = available
@@ -475,9 +478,11 @@ class LuaManagerCard(SettingsCard):
 
     @Slot(Exception)
     def _on_lua_scan_error(self, error: Exception) -> None:
+        logger.error("Failed to refresh Lua script lists: %s", error)
+        if isinstance(error, ContextualError) and error.seq != self._refresh_seq:
+            return
         self._refresh_worker_pending = False
         self._sync_refresh_button_enabled()
-        logger.error("Failed to refresh Lua script lists: %s", error)
 
     def _transfer_script_between_lists(
         self,
