@@ -425,7 +425,7 @@ QPushButton#ThemeButton {
     border-radius: {RADIUS_MD}px;
 }
 
-QPushButton#ThemeButton:hover:enabled {
+QPushButton#ThemeButton:hover:enabled:!checked {
     background-color: {BG_THEME_BTN_HOVER};
     color: {TEXT_THEME_HOVER};
 }

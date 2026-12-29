@@ -566,6 +566,8 @@ class AboutDialog(QDialog):
         scroll_area.setFrameShape(QFrame.Shape.NoFrame)
         scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll_area.setWidget(container)
+        # setWidget() enables auto-fill, which would paint over the themed stack panel.
+        container.setAutoFillBackground(False)
         return scroll_area
 
     def _license_link(

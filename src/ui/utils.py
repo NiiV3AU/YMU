@@ -18,6 +18,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
+    QAbstractButton,
     QApplication,
     QComboBox,
     QMainWindow,
@@ -467,15 +468,18 @@ class FocusStealingFilter(QObject):
                     self._focus_epoch += 1
             elif etype == QEvent.Type.MouseButtonPress:
                 self._keyboard_nav_active = False
-                self._focus_epoch += 1
                 if isinstance(watched, QWidget):
                     focused_widget = QApplication.focusWidget()
-                    if (
-                        focused_widget is not None
-                        and Shiboken.isValid(focused_widget)
-                        and focused_widget.focusPolicy() == Qt.FocusPolicy.TabFocus
-                    ):
-                        focused_widget.clearFocus()
+                    if focused_widget is not None and Shiboken.isValid(focused_widget):
+                        if (
+                            isinstance(focused_widget, QAbstractButton)
+                            or focused_widget.focusPolicy() == Qt.FocusPolicy.TabFocus
+                        ):
+                            focused_widget.clearFocus()
+                        elif focused_widget is watched or focused_widget.isAncestorOf(
+                            watched
+                        ):
+                            self._focus_epoch += 1
             elif (
                 etype == QEvent.Type.FocusIn
                 and isinstance(watched, QWidget)
