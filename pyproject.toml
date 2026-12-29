@@ -7,13 +7,13 @@ requires-python = ">=3.12"
 dependencies = ["pyside6>=6.12.1", "requests>=2.34.2", "urllib3>=2.8.1"]
 
 [dependency-groups]
+build = ["nuitka>=4.4.4", "setuptools>=84.2.1"]
 dev = [
-  "nuitka>=4.4.4",
+  { include-group = "build" },
   "pyrefly>=1.5.3",
   "pytest>=9.2.0",
   "pytest-qt>=4.5.0",
   "ruff>=0.17.8",
-  "setuptools>=84.2.1",
   "ty>=1.5.0",
 ]
 

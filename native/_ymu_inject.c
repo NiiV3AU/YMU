@@ -1,9 +1,9 @@
 /*
  * _ymu_inject.c - Native Win32 DLL injection CPython extension for YMU.
  *
- * Isolates cross-process memory allocation and remote thread creation in a
- * standalone compiled .pyd so those Win32 API references do not live inside
- * YMU's compiled Python modules.
+ * Keeps cross-process memory allocation and remote thread creation in one small,
+ * auditable C module: handles, buffer sizes and pointer types are checked by the
+ * compiler and /analyze instead of being declared by hand through ctypes.
  */
 
 #define PY_SSIZE_T_CLEAN
@@ -78,10 +78,7 @@ static PyObject *ymu_inject_dll(PyObject *self, PyObject *args) {
     }
 
     if (timeout_ll < 0 || timeout_ll > 0xFFFFFFFFLL) {
-        PyErr_SetString(
-            PyExc_ValueError,
-            "timeout_ms must be a non-negative 32-bit integer"
-        );
+        PyErr_SetString(PyExc_ValueError, "timeout_ms must be a non-negative 32-bit integer");
         return NULL;
     }
 
@@ -98,18 +95,14 @@ static PyObject *ymu_inject_dll(PyObject *self, PyObject *args) {
     if (path_chars <= 0 || (size_t)path_chars > 32767) {
         PyMem_Free(wide_path);
         PyErr_SetString(
-            PyExc_ValueError,
-            "dll_path must be non-empty and at most 32767 characters"
+            PyExc_ValueError, "dll_path must be non-empty and at most 32767 characters"
         );
         return NULL;
     }
 
     if (wcslen(wide_path) != (size_t)path_chars) {
         PyMem_Free(wide_path);
-        PyErr_SetString(
-            PyExc_ValueError,
-            "dll_path must not contain embedded null characters"
-        );
+        PyErr_SetString(PyExc_ValueError, "dll_path must not contain embedded null characters");
         return NULL;
     }
 
@@ -139,10 +132,7 @@ static PyObject *ymu_inject_dll(PyObject *self, PyObject *args) {
     }
 
     h_proc = OpenProcess(
-        PROCESS_CREATE_THREAD
-            | PROCESS_QUERY_INFORMATION
-            | PROCESS_VM_OPERATION
-            | PROCESS_VM_WRITE,
+        PROCESS_CREATE_THREAD | PROCESS_QUERY_INFORMATION | PROCESS_VM_OPERATION | PROCESS_VM_WRITE,
         FALSE,
         target_pid
     );
@@ -153,13 +143,7 @@ static PyObject *ymu_inject_dll(PyObject *self, PyObject *args) {
         goto cleanup;
     }
 
-    remote_mem = VirtualAllocEx(
-        h_proc,
-        NULL,
-        byte_size,
-        MEM_COMMIT | MEM_RESERVE,
-        PAGE_READWRITE
-    );
+    remote_mem = VirtualAllocEx(h_proc, NULL, byte_size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (remote_mem == NULL) {
         status = YMU_INJECT_WIN32_ERROR;
         win32_err = GetLastError();
@@ -183,15 +167,7 @@ static PyObject *ymu_inject_dll(PyObject *self, PyObject *args) {
     }
 
     memcpy(&start_routine, &loadlib, sizeof(start_routine));
-    h_thread = CreateRemoteThread(
-        h_proc,
-        NULL,
-        0,
-        start_routine,
-        remote_mem,
-        0,
-        &thread_id
-    );
+    h_thread = CreateRemoteThread(h_proc, NULL, 0, start_routine, remote_mem, 0, &thread_id);
     if (h_thread == NULL) {
         status = YMU_INJECT_WIN32_ERROR;
         win32_err = GetLastError();
@@ -264,12 +240,10 @@ cleanup:
 }
 
 static PyMethodDef ymu_inject_methods[] = {
-    {
-        "inject_dll",
-        ymu_inject_dll,
-        METH_VARARGS,
-        "Inject a UTF-16 DLL path into a target PID via native Win32 APIs."
-    },
+    {"inject_dll",
+     ymu_inject_dll,
+     METH_VARARGS,
+     "Inject a UTF-16 DLL path into a target PID via native Win32 APIs."},
     {NULL, NULL, 0, NULL}
 };
 

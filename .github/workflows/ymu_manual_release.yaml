@@ -5,35 +5,47 @@
 # It drives the built exe's metadata, the release tag and the release name, and
 # it is also what the app compares against when checking for updates — so bump
 # LOCAL_VERSION before running this workflow.
+#
+# Runs are dry runs by default: they build and check everything on any branch,
+# but create no tag, release or attestation. To publish, start the workflow
+# from main with "dry_run" unticked.
 
 name: YMU Manual Release
 
 on:
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: build and check only, publish nothing"
+        type: boolean
+        default: true
 
 concurrency:
   group: ymu-release
   cancel-in-progress: false
 
 jobs:
-  build:
-    runs-on: windows-latest
-    name: Build YMU on Windows
-    timeout-minutes: 90
+  # Linters and type checkers run apart from the build so that their packages
+  # never touch the machine that produces the release binary.
+  checks:
+    if: github.ref == 'refs/heads/main' || inputs.dry_run
+    runs-on: windows-2025-vs2026
+    name: Check sources
+    timeout-minutes: 30
     permissions:
       contents: read
-    outputs:
-      full_sha: ${{ steps.var.outputs.full_sha }}
-      version: ${{ steps.meta.outputs.version }}
-      year: ${{ steps.meta.outputs.year }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up uv
         uses: astral-sh/setup-uv@18d369b23da25a81e9458561248e1aafff6a70fa # v10.3.1
         with:
+          version: "0.14.0"
           python-version: "3.12"
+          enable-cache: false
 
       - name: Install dependencies
         run: uv sync --locked
@@ -91,6 +103,33 @@ jobs:
           }
           Write-Host "[OK] Versions match across pyproject.toml, paths.py, and CHANGELOG.md: $pathsVersion"
 
+  build:
+    runs-on: windows-2025-vs2026
+    name: Build YMU on Windows
+    timeout-minutes: 90
+    needs: checks
+    permissions:
+      contents: read
+    outputs:
+      full_sha: ${{ steps.var.outputs.full_sha }}
+      version: ${{ steps.meta.outputs.version }}
+      year: ${{ steps.meta.outputs.year }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@18d369b23da25a81e9458561248e1aafff6a70fa # v10.3.1
+        with:
+          version: "0.14.0"
+          python-version: "3.12"
+          enable-cache: false
+
+      - name: Install build dependencies
+        run: uv sync --locked --no-default-groups --group build
+
       - name: Get build metadata
         id: meta
         run: |
@@ -106,9 +145,26 @@ jobs:
           echo "year=$year" >> $env:GITHUB_OUTPUT
           Write-Host "Building YMU version $version ($year)"
 
+      # Nuitka would download this tool without checking its integrity.
+      - name: Provide verified Dependency Walker
+        run: |
+          $expected = "35db68a613874a2e8c1422eb0ea7861f825fc71717d46dabf1f249ce9634b4f1"
+          $cache = Join-Path $env:RUNNER_TEMP "nuitka-downloads"
+          $target = Join-Path $cache "depends\x86_64"
+          New-Item -ItemType Directory -Force -Path $target | Out-Null
+          $zip = Join-Path $target "depends22_x64.zip"
+          Invoke-WebRequest -Uri "https://dependencywalker.com/depends22_x64.zip" -OutFile $zip
+          $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) {
+            Remove-Item $zip
+            Write-Error "Dependency Walker checksum mismatch: $actual"
+            exit 1
+          }
+          echo "NUITKA_CACHE_DIR_DOWNLOADS=$cache" >> $env:GITHUB_ENV
+
       - name: Build Executable
         run: |
-          uv run python -m nuitka --onefile --onefile-tempdir-spec="{CACHE_DIR}/{COMPANY}/{PRODUCT}/{VERSION}" --enable-plugin=pyside6 --noinclude-qt-translations --noinclude-qt-plugins=tls --noinclude-dlls=*pdf* --noinclude-dlls=*Qt6Network* --noinclude-dlls=*direct2d* --noinclude-dlls=*jpeg* --noinclude-dlls=*webp* --noinclude-dlls=*tiff* --noinclude-dlls=*icns* --noinclude-dlls=*tga* --noinclude-dlls=*offscreen* --noinclude-dlls=*minimal* --noinclude-dlls=*qgif* --noinclude-dlls=*qwbmp* --nofollow-import-to=PySide6.QtNetwork --noinclude-unittest-mode=nofollow --noinclude-pydoc-mode=nofollow --noinclude-pytest-mode=nofollow --noinclude-setuptools-mode=nofollow --windows-icon-from-ico=src/assets/icons/ymu.ico --include-data-dir=src/assets=assets --include-data-dir=src/ui/styles=ui/styles --windows-console-mode=disable --assume-yes-for-downloads --output-dir=dist --company-name="YMU" --product-name="YMU" --file-version="${{ steps.meta.outputs.version }}" --product-version="${{ steps.meta.outputs.version }}" --file-description="YimMenuUpdater" --copyright="github.com/NiiV3AU/YMU - ${{ steps.meta.outputs.year }}" --output-filename=YMU.exe --lto=yes src/main.py 2>&1 | Tee-Object -FilePath nuitka_build.log
+          uv run --no-sync python -m nuitka --onefile --onefile-tempdir-spec="{CACHE_DIR}/{COMPANY}/{PRODUCT}/{VERSION}" --enable-plugin=pyside6 --noinclude-qt-translations --noinclude-qt-plugins=tls --noinclude-dlls=*pdf* --noinclude-dlls=*Qt6Network* --noinclude-dlls=*direct2d* --noinclude-dlls=*jpeg* --noinclude-dlls=*webp* --noinclude-dlls=*tiff* --noinclude-dlls=*icns* --noinclude-dlls=*tga* --noinclude-dlls=*offscreen* --noinclude-dlls=*minimal* --noinclude-dlls=*qgif* --noinclude-dlls=*qwbmp* --nofollow-import-to=PySide6.QtNetwork --noinclude-unittest-mode=nofollow --noinclude-pydoc-mode=nofollow --noinclude-pytest-mode=nofollow --noinclude-setuptools-mode=nofollow --windows-icon-from-ico=src/assets/icons/ymu.ico --include-data-dir=src/assets=assets --include-data-dir=src/ui/styles=ui/styles --windows-console-mode=disable --output-dir=dist --company-name="YMU" --product-name="YMU" --file-version="${{ steps.meta.outputs.version }}" --product-version="${{ steps.meta.outputs.version }}" --file-description="YimMenuUpdater" --copyright="github.com/NiiV3AU/YMU - ${{ steps.meta.outputs.year }}" --output-filename=YMU.exe --lto=yes src/main.py 2>&1 | Tee-Object -FilePath nuitka_build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Verify DLL Exclusions
@@ -164,16 +220,23 @@ jobs:
             dist/YMU.exe
             dist/YMU.exe.sha256
 
-  publish_release:
+  # Everything that can fail before publishing runs here, so a dry run covers it.
+  prepare_release:
     runs-on: ubuntu-latest
-    name: Create GitHub Release
-    timeout-minutes: 60
+    name: Prepare release
+    timeout-minutes: 15
     needs: build
     permissions:
-      contents: write
+      contents: read
+    outputs:
+      tag: ${{ steps.version.outputs.new_version }}
+      build_sha: ${{ steps.read_sha.outputs.build_sha }}
+      notes: ${{ steps.changelog.outputs.notes }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Download Artifacts
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -196,7 +259,8 @@ jobs:
             const { owner, repo } = context.repo;
             try {
               await github.rest.git.getRef({ owner, repo, ref: `tags/${tag}` });
-              core.setFailed(`Tag ${tag} already exists. Bump LOCAL_VERSION in src/core/paths.py before releasing.`);
+              const report = ${{ inputs.dry_run }} ? core.warning : core.setFailed;
+              report(`Tag ${tag} already exists. Bump LOCAL_VERSION in src/core/paths.py before releasing.`);
             } catch (error) {
               if (error.status === 404) {
                 console.log(`Tag ${tag} is free. Proceeding.`);
@@ -246,17 +310,66 @@ jobs:
               out.write(f"notes<<{delimiter}\n{notes}\n{delimiter}\n")
           EOF
 
+      - name: Verify checksum and write summary
+        env:
+          TAG: ${{ steps.version.outputs.new_version }}
+          BUILD_SHA: ${{ steps.read_sha.outputs.build_sha }}
+          NOTES: ${{ steps.changelog.outputs.notes }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          echo "${BUILD_SHA}  YMU.exe" | sha256sum --check
+          test -s THIRD-PARTY-NOTICES.md
+          {
+            echo "## YMU ${TAG}"
+            if [[ "$DRY_RUN" == "true" ]]; then
+              echo "**Dry run: nothing is published.** The build is attached as an artifact."
+            fi
+            echo
+            echo "SHA256: \`${BUILD_SHA}\`"
+            echo
+            echo "$NOTES"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish_release:
+    if: github.ref == 'refs/heads/main' && !inputs.dry_run
+    runs-on: ubuntu-latest
+    name: Create GitHub Release
+    timeout-minutes: 60
+    needs: prepare_release
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Download Artifacts
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ymu-build-artifacts
+
+      - name: Attest build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: YMU.exe
+
       - name: Create and Upload Release
         uses: softprops/action-gh-release@efb35369e0ad2afab669f228072c1b0d510eae64 # v3.0.3
         with:
-          name: YMU ${{ steps.version.outputs.new_version }}
-          tag_name: ${{ steps.version.outputs.new_version }}
+          name: YMU ${{ needs.prepare_release.outputs.tag }}
+          tag_name: ${{ needs.prepare_release.outputs.tag }}
+          # Without this the tag lands on the newest main commit, not the built one.
+          target_commitish: ${{ github.sha }}
           body: |
-            ${{ steps.changelog.outputs.notes }}
+            ${{ needs.prepare_release.outputs.notes }}
 
             ---
             ### SHA256 Checksum:
-            `${{ steps.read_sha.outputs.build_sha }}`
+            `${{ needs.prepare_release.outputs.build_sha }}`
+
+            ### Verify the origin:
+            `gh attestation verify YMU.exe --repo ${{ github.repository }}`
 
             ---
             >[!NOTE]

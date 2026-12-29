@@ -445,6 +445,10 @@ dependencies = [
 ]
 
 [package.dev-dependencies]
+build = [
+    { name = "nuitka" },
+    { name = "setuptools" },
+]
 dev = [
     { name = "nuitka" },
     { name = "pyrefly" },
@@ -463,6 +467,10 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
+build = [
+    { name = "nuitka", specifier = ">=4.4.4" },
+    { name = "setuptools", specifier = ">=84.2.1" },
+]
 dev = [
     { name = "nuitka", specifier = ">=4.4.4" },
     { name = "pyrefly", specifier = ">=1.5.3" },
