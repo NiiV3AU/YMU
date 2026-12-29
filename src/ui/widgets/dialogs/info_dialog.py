@@ -15,13 +15,13 @@ from PySide6.QtWidgets import (
     QLabel,
     QScrollArea,
     QStackedWidget,
-    QTabBar,
     QVBoxLayout,
     QWidget,
 )
 
 from ui.styles.tokens import FONT_FAMILY_LTR, FONT_FAMILY_RTL, get_theme_palette
 from ui.utils import ICON_DARK_PATH, ICON_LIGHT_PATH
+from ui.widgets.animated_tab_bar import AnimatedTabBar
 
 if TYPE_CHECKING:
     from ui.styles.theme_manager import ThemeManager
@@ -42,7 +42,7 @@ class InfoDialog(QDialog):
         self.setObjectName("InfoDialog")
         self.setModal(True)
 
-        self.tab_bar = QTabBar()
+        self.tab_bar = AnimatedTabBar(theme_manager)
         self.tab_bar.setCursor(Qt.CursorShape.PointingHandCursor)
         self.content_stack = QStackedWidget()
 

@@ -296,7 +296,6 @@ QDialog#InfoDialog QTabBar::tab:selected,
 QDialog#AboutDialog QTabBar::tab:selected {
     color: {TEXT_EMPHASIS};
     font-weight: 600;
-    border-bottom: 2px solid {ACCENT};
 }
 
 QDialog#InfoDialog QTabBar::tab:focus,

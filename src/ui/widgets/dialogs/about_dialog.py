@@ -24,7 +24,6 @@ from PySide6.QtWidgets import (
     QLabel,
     QScrollArea,
     QStackedWidget,
-    QTabBar,
     QVBoxLayout,
     QWidget,
 )
@@ -44,6 +43,7 @@ from ui.utils import (
     create_colored_pixmap,
     open_external_url,
 )
+from ui.widgets.animated_tab_bar import AnimatedTabBar
 from ui.widgets.buttons import StatefulButton
 from ui.widgets.dialogs.license_dialog import (
     LICENSE_METADATA,
@@ -240,7 +240,7 @@ class AboutDialog(QDialog):
         header_layout.addLayout(meta_layout)
 
         # --- Tabs Section ---
-        self.tab_bar = QTabBar()
+        self.tab_bar = AnimatedTabBar(theme_manager)
         self.tab_bar.setCursor(Qt.CursorShape.PointingHandCursor)
         self.tab_bar.setExpanding(False)
         self.tab_bar.setUsesScrollButtons(False)

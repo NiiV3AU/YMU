@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Merged the Settings Maintenance and Other cards into a single Maintenance card, and modularized Win32, game launcher, settings cards, modal dialogs, theme tokens, and `AppBus` coordination alongside connection-pooled HTTP requests, LRU-cached SVG rendering, and deferred startup directory initialization.
 - Added cooperative `threading.Event` cancellation across HTTP requests, update checks, and injection waits, captured Win32 errors deterministically via `use_last_error=True`, and ensured the single-instance mutex handle is released explicitly on shutdown.
 - Expanded `THIRD-PARTY-NOTICES.md` and the About dialog's Licenses tab to cover `shiboken6`, `urllib3`, `charset-normalizer`, `idna`, and `certifi`, and removed duplicate `OFL.txt` and 15 unused localization keys.
+- Buttons now give way slightly while pressed. The effect depends on the button's size, so large buttons do not shrink more than small ones.
+- The underline of dialog tabs now slides to the selected tab, and switching between the dark and light theme fades instead of cutting over. All of these effects are skipped when Windows animations are turned off.
 
 ### Fixed
 
@@ -29,6 +31,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed update checks staying on "Checking..." for minutes when GitHub answers with HTTP 429; the rate-limit message now appears at once.
 - Fixed `-nobattleye` and FSL status using a remembered GTA V folder while the game runs from a different one.
 - Fixed Lua script lists and bulk buttons staying outdated when a refresh was requested during a running scan.
+- Fixed dialog tabs shifting by a few pixels when another tab is selected.
+- Shortened the freeze while switching themes by about a quarter.
 - Fixed startup renaming an unrelated folder called `ymu` next to `YMU.exe`. Only folders carrying the `.ymu-marker` file are cleaned up now.
 
 ### Security

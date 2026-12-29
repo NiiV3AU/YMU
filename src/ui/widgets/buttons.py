@@ -9,6 +9,7 @@ from PySide6.QtCore import (
     QRect,
     QRectF,
     Qt,
+    QVariantAnimation,
     Signal,
     Slot,
 )
@@ -21,9 +22,10 @@ from PySide6.QtGui import (
     QPainter,
     QPainterPath,
     QPainterStateGuard,
+    QPaintEvent,
     QPixmap,
 )
-from PySide6.QtWidgets import QPushButton
+from PySide6.QtWidgets import QPushButton, QStyle, QStyleOptionButton
 
 from ui import utils as ui_utils
 from ui.styles.tokens import RADIUS_MD, get_theme_palette
@@ -32,9 +34,28 @@ from ui.utils import create_colored_icon
 if TYPE_CHECKING:
     from ui.styles.theme_manager import ThemeManager
 
+_PRESS_TRAVEL_PX = 4.0
+_PRESS_SHRINK_MIN = 0.01
+_PRESS_SHRINK_MAX = 0.10
+_PRESS_DURATION_MS = 90
+_RELEASE_DURATION_MS = 160
+
+
+def pressed_scale(width: int, height: int) -> float:
+    """Returns the scale of a pressed control of the given size.
+
+    The longer side gives way by a fixed number of pixels, so large controls
+    shrink by a smaller percentage than small ones.
+    """
+    shrink = _PRESS_TRAVEL_PX / max(width, height, 1)
+    return 1.0 - min(max(shrink, _PRESS_SHRINK_MIN), _PRESS_SHRINK_MAX)
+
 
 class StatefulButton(QPushButton):
-    """A button that receives its icon colors as tuples (dark, light) and reacts to a signal from the ThemeManager."""
+    """A button that receives its icon colors as tuples (dark, light) and reacts to a signal from the ThemeManager.
+
+    It gives way slightly while pressed, without affecting the layout.
+    """
 
     def __init__(
         self,
@@ -58,9 +79,62 @@ class StatefulButton(QPushButton):
 
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFocusPolicy(Qt.FocusPolicy.TabFocus)
+        self._press_scale = 1.0
+        self._press_animation = QVariantAnimation(self)
+        self._press_animation.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._press_animation.valueChanged.connect(self._on_press_scale_value)
+        self.pressed.connect(self._on_pressed)
+        self.released.connect(self._on_released)
+
         self._has_manual_icon = False
         self.theme_manager.themeChanged.connect(self.updateThemeColors)
         self.updateThemeColors(self.theme_manager.current_theme)
+
+    @Slot()
+    def _on_pressed(self) -> None:
+        self._animate_press_scale(
+            pressed_scale(self.width(), self.height()), _PRESS_DURATION_MS
+        )
+
+    @Slot()
+    def _on_released(self) -> None:
+        self._animate_press_scale(1.0, _RELEASE_DURATION_MS)
+
+    def _animate_press_scale(self, target: float, duration: int) -> None:
+        self._press_animation.stop()
+        if self._press_scale == target or ui_utils.prefers_reduced_motion():
+            return
+        self._press_animation.setDuration(duration)
+        self._press_animation.setStartValue(self._press_scale)
+        self._press_animation.setEndValue(target)
+        self._press_animation.start()
+
+    @Slot(object)
+    def _on_press_scale_value(self, value: object) -> None:
+        if isinstance(value, float) and value != self._press_scale:
+            self._press_scale = value
+            self.update()
+
+    def _apply_press_scale(self, painter: QPainter) -> None:
+        if self._press_scale == 1.0:
+            return
+        center = QRectF(self.rect()).center()
+        painter.translate(center)
+        painter.scale(self._press_scale, self._press_scale)
+        painter.translate(-center)
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        if self._press_scale == 1.0:
+            super().paintEvent(event)
+            return
+        option = QStyleOptionButton()
+        self.initStyleOption(option)
+        with QPainter(self) as painter:
+            painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+            self._apply_press_scale(painter)
+            self.style().drawControl(
+                QStyle.ControlElement.CE_PushButton, option, painter, self
+            )
 
     def setIcon(self, icon: QIcon | QPixmap) -> None:
         """Sets a manual icon. If icon is not null, this manual icon is preserved across state changes."""
@@ -225,6 +299,7 @@ class AnimatedButton(StatefulButton):
 
         with QPainter(self) as painter:
             painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+            self._apply_press_scale(painter)
             painter.setClipPath(self._clip_path)
 
             if self._progress > 0.0:

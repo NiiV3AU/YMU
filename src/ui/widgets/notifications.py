@@ -20,7 +20,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLayout,
-    QPushButton,
     QVBoxLayout,
     QWidget,
 )
@@ -97,7 +96,7 @@ class NotificationWidget(QFrame):
         text_layout.addWidget(self.title_label)
         text_layout.addWidget(self.message_label)
 
-        self.action_btn = QPushButton(self)
+        self.action_btn = StatefulButton("", self, theme_manager=self.theme_manager)
         self.action_btn.setObjectName("NotificationActionButton")
         self.action_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.action_btn.setMinimumWidth(100)

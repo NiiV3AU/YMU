@@ -19,6 +19,7 @@ from ui.pages.settings.base_card import SettingsCard
 from ui.styles.tokens import DARK_PALETTE, LIGHT_PALETTE
 from ui.utils import adjust_combobox_to_contents, restart_application
 from ui.widgets.buttons import AnimatedButton, StatefulButton
+from ui.widgets.theme_crossfade import ThemeCrossfade
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -183,8 +184,14 @@ class AppearanceCard(SettingsCard):
     @Slot(int)
     def _on_theme_id_clicked(self, button_id: int) -> None:
         target = "light" if button_id == _THEME_LIGHT_ID else "dark"
+        if target != self.theme_manager.current_theme:
+            crossfade = ThemeCrossfade.cover(self.window())
+        else:
+            crossfade = None
         if not self.theme_manager.apply_theme(target):
             self._sync_theme_buttons()
+        if crossfade is not None:
+            crossfade.fade_out()
         QTimer.singleShot(0, self, self._update_theme_buttons_icons)
 
     @Slot()

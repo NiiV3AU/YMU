@@ -3,6 +3,8 @@ import logging
 import os
 import subprocess
 import sys
+from collections.abc import Generator
+from contextlib import contextmanager
 from functools import lru_cache
 
 from PySide6.QtCore import QEvent, QObject, QRectF, QSize, Qt, QTimer, QUrl
@@ -503,6 +505,24 @@ class FocusStealingFilter(QObject):
             return super().eventFilter(watched, event)
         except RuntimeError:
             return False
+
+
+@contextmanager
+def paused_focus_filter(app: QApplication) -> Generator[None]:
+    """Detaches the application-wide focus filter during bulk restyling.
+
+    A stylesheet switch sends thousands of events, and passing each one through
+    Python adds about 40 % to its duration.
+    """
+    focus_filter = app.findChild(FocusStealingFilter)
+    if focus_filter is None:
+        yield
+        return
+    app.removeEventFilter(focus_filter)
+    try:
+        yield
+    finally:
+        app.installEventFilter(focus_filter)
 
 
 def play_success_sound():

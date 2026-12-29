@@ -15,7 +15,7 @@ from ui.styles.tokens import (
     get_theme_palette,
     render_qss_template,
 )
-from ui.utils import update_app_icon
+from ui.utils import paused_focus_filter, update_app_icon
 
 logger = logging.getLogger(__name__)
 
@@ -137,7 +137,8 @@ class ThemeManager(QObject):
 
         target_qss = self.get_stylesheet(normalized)
         if self.app.styleSheet() != target_qss:
-            self.app.setStyleSheet(target_qss)
+            with paused_focus_filter(self.app):
+                self.app.setStyleSheet(target_qss)
 
         style_hints = self.app.styleHints()
         if hasattr(style_hints, "setColorScheme"):
