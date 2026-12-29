@@ -245,7 +245,7 @@ class LuaScriptItemDelegate(QStyledItemDelegate):
 
     def _theme_name(self) -> str:
         try:
-            current = str(getattr(self.theme_manager, "current_theme", "dark")).lower()
+            current = getattr(self.theme_manager, "current_theme", "dark").lower()
             return "light" if current == "light" else "dark"
         except RuntimeError:
             return "dark"

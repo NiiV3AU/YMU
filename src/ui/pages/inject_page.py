@@ -556,7 +556,7 @@ class InjectPage(QWidget):
         if pid is not None:
             return ("already_running", mode.key, pid)
         result = self._launch_game_logic(launcher, mode, custom_dir)
-        return ("launched", mode.key, str(result))
+        return ("launched", mode.key, result)
 
     @Slot(object)
     def on_launch_attempt_finished(self, result: object) -> None:

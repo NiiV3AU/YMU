@@ -40,8 +40,8 @@ unused-ignore = true
 unused-type-ignore = true
 bad-override = true
 missing-super-call = true
-unnecessary-comparison = true
-unnecessary-type-conversion = true
+unnecessary-comparison = "error"
+unnecessary-type-conversion = "error"
 
 [tool.pytest.ini_options]
 pythonpath = ["src", "tests"]
@@ -133,6 +133,8 @@ strict-generic-narrowing = true
 error-on-warning = true
 
 [tool.ty.rules]
+mismatched-enum-name = "error"
+mismatched-namedtuple-name = "error"
 mismatched-sentinel-name = "error"
 blanket-ignore-comment = "error"
 disjoint-cast = "error"
@@ -140,6 +142,7 @@ division-by-zero = "error"
 dynamic-function-decorator-return = "error"
 invalid-legacy-positional-parameter = "error"
 missing-direct-dependency = "error"
+non-exhaustive-match = "error"
 possibly-missing-attribute = "error"
 possibly-missing-import = "error"
 possibly-unresolved-reference = "error"

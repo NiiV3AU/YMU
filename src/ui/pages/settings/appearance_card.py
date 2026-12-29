@@ -116,7 +116,7 @@ class AppearanceCard(SettingsCard):
             )
         )
 
-        self._saved_locale = str(
+        self._saved_locale = (
             self.loc_manager.config.get_locale() or self.loc_manager.active_locale
         )
         for code in self.loc_manager.get_available_locales():
@@ -172,7 +172,7 @@ class AppearanceCard(SettingsCard):
         ]
 
     def _sync_theme_buttons(self) -> None:
-        is_light = str(self.theme_manager.current_theme).lower() == "light"
+        is_light = self.theme_manager.current_theme.lower() == "light"
         with (
             QSignalBlocker(self.btn_dark_theme),
             QSignalBlocker(self.btn_light_theme),
