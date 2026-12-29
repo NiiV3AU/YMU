@@ -3,6 +3,7 @@
 import ctypes
 import logging
 import os
+import subprocess
 import sys
 import time
 from collections.abc import Callable
@@ -52,6 +53,37 @@ def is_admin() -> bool:
         return False
 
 
+def explorer_path() -> str:
+    """Return the absolute path of the Windows shell executable.
+
+    Resolved through the Win32 API because a bare "explorer" is searched in the
+    program and working directories first, and %SystemRoot% can be overridden.
+    """
+    buf = ctypes.create_unicode_buffer(wintypes.MAX_PATH)
+    length = kernel32.GetSystemWindowsDirectoryW(buf, len(buf))
+    if not length or length >= len(buf):
+        raise OSError("GetSystemWindowsDirectoryW failed")
+    return os.path.join(buf.value, "explorer.exe")
+
+
+def open_via_shell(target: str) -> None:
+    """Open a file or URI through the signed-in user's desktop shell.
+
+    An elevated YMU would otherwise pass its administrator token on to the
+    started program. Explorer hands the request to the running, unelevated shell.
+    """
+    if '"' in target:
+        raise ValueError("Shell target must not contain quotes")
+    explorer = explorer_path()
+    subprocess.Popen(f'"{explorer}" "{target}"', executable=explorer)
+
+
+def reveal_in_explorer(path: str) -> None:
+    """Open the containing folder of a file with the file selected."""
+    explorer = explorer_path()
+    subprocess.Popen([explorer, "/select,", path], executable=explorer)
+
+
 def _iter_processes() -> list[tuple[int, str]]:
     """Return (pid, exe_name) for all active processes via Toolhelp32 snapshot.
 
@@ -74,17 +106,22 @@ def _iter_processes() -> list[tuple[int, str]]:
     return processes
 
 
+def query_image_path(h_proc: int) -> str | None:
+    """Return the full executable image path behind an open process handle."""
+    buf = ctypes.create_unicode_buffer(1024)
+    size = wintypes.DWORD(len(buf))
+    if kernel32.QueryFullProcessImageNameW(h_proc, 0, buf, ctypes.byref(size)):
+        return buf.value
+    return None
+
+
 def _get_process_image_path(pid: int) -> str | None:
     """Return the full executable image path for a PID using QueryFullProcessImageNameW."""
     h_proc = kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
     if not h_proc:
         return None
     with WinHandle(h_proc):
-        buf = ctypes.create_unicode_buffer(1024)
-        size = wintypes.DWORD(len(buf))
-        if kernel32.QueryFullProcessImageNameW(h_proc, 0, buf, ctypes.byref(size)):
-            return buf.value
-    return None
+        return query_image_path(h_proc)
 
 
 def pid_exists(pid: int) -> bool:

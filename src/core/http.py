@@ -84,11 +84,6 @@ class _CancellableRetry(Retry):
     def sleep(self, response: Any = None) -> None:
         if self._is_cancelled():
             raise RuntimeError("Operation cancelled")
-        if self.respect_retry_after_header and response is not None:
-            retry_after = self.get_retry_after(response)
-            if retry_after:
-                self._wait_cooperatively(float(retry_after))
-                return
         backoff = self.get_backoff_time()
         if backoff > 0:
             self._wait_cooperatively(float(backoff))
@@ -114,6 +109,9 @@ def _get_session_and_close_event() -> tuple[requests.Session, threading.Event]:
             backoff_factor=0.5,
             status_forcelist=[500, 502, 503, 504],
             raise_on_status=False,
+            # Otherwise urllib3 also retries 429 and waits out the server's delay,
+            # which would hold back the rate-limit message for minutes.
+            respect_retry_after_header=False,
             session_closed_event=closed_evt,
         )
         adapter = HTTPAdapter(
@@ -122,7 +120,8 @@ def _get_session_and_close_event() -> tuple[requests.Session, threading.Event]:
             max_retries=retries,
         )
         session.mount("https://", adapter)
-        session.mount("http://", adapter)
+        # Without this adapter requests refuses plain HTTP, including redirects to it.
+        session.adapters.pop("http://", None)
         _shared_session = session
         _session_closed_event = closed_evt
         return session, closed_evt

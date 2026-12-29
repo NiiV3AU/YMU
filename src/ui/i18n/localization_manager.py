@@ -37,6 +37,8 @@ _LOCALES = re.compile(
     r"^[a-z]{2,3}(?:_[A-Z][a-z]{3})?_[A-Z]{2}$|^[a-z]{2,3}_[A-Z][a-z]{3}$"
 )
 
+_FORMATTING_TAGS = re.compile(r"</?(?:b|i|u|br)\s*/?>", re.IGNORECASE)
+
 LOCAL_FILE_PATH = os.path.join(YMU_LANG_DIR, "translations.json")
 # Sidecar paths, spelled once so the quarantine target can never drift from
 # the file it is derived from.
@@ -119,7 +121,7 @@ FALLBACK_DATA = {
                 "NewVersion": "A new version is ready to be downloaded.",
                 "CheckFailed": "Failed to check for updates",
                 "SuccessTitle": "Download Complete",
-                "SuccessMsg": "DLL successfully downloaded and verified!",
+                "SuccessMsg": "DLL downloaded. Its checksum matches the one on GitHub.",
                 "FailedTitle": "Download Failed",
                 "FailedMsg": "Verification failed. Please check the logs.",
                 "UpdateTitle": "{0} Update",
@@ -127,7 +129,7 @@ FALLBACK_DATA = {
             },
             "Help": {
                 "Title": "DLL & FSL Info",
-                "DllSteps": "1. Click on [Download]\n2. Wait for the download to finish\n3. The file is in the '%LOCALAPPDATA%/YMU/dll' folder\n\nIf the file gets deleted, add an exception\nin your antivirus or disable it temporarily.",
+                "DllSteps": "1. Click on [Download]\n2. Wait for the download to finish\n3. The file is in the '%LOCALAPPDATA%/YMU/dll' folder\n\nIf your antivirus removes the file, add an exception\nfor this file only. Keep your antivirus enabled.",
                 "FslSteps": "1. Download FSL (link provided in the Risks tab)\n2. Open your GTA V directory\n3. Drop the WINMM.dll in the folder\n   (filename MUST be exactly 'WINMM.dll')\n4. Disable BattlEye in the Rockstar Games Launcher\n5. Done!",
             },
             "Tooltip": {
@@ -193,7 +195,7 @@ FALLBACK_DATA = {
                 "ModuleNotFoundTitle": "Injection Failed",
                 "ModuleNotFound": "GTA V could not load the YimMenu DLL — it may be incomplete or missing a dependency.\nRe-download it on the Download page. If it keeps failing, install the latest Microsoft Visual C++ Redistributable (x64).",
                 "DllMissingTitle": "DLL Not Found",
-                "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exclusion, then re-download it on the Download page.",
+                "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exception for this file only, then re-download it on the Download page.",
                 "NotADllTitle": "Not a Valid DLL",
                 "NotADll": "The selected file isn't a valid Windows DLL.\nPick the correct YimMenu DLL, or use YMU's built-in download to get the right one.",
                 "BadArchTitle": "Incompatible DLL",
@@ -210,6 +212,10 @@ FALLBACK_DATA = {
                 "Warn": "BattlEye is active. Injecting while it runs can get your account banned and will often fail outright.\n\nThis is entirely your decision and at your own risk — disabling BattlEye in your launcher first is strongly recommended.",
                 "Proceed": "Inject anyway",
                 "Learn": "How to disable",
+            },
+            "DllChanged": {
+                "Title": "DLL Has Changed",
+                "Warn": "The menu DLL is no longer the file YMU downloaded. It may be damaged or was replaced by another program.\n\nIf you did not replace it yourself, download it again.",
             },
         },
         "Settings": {
@@ -408,7 +414,10 @@ class LocalizationManager(QObject):
     def _validate_translation_payload(cls, payload: object) -> bool:
         """Validates that a translation payload is a dict where every top-level key
         matches a POSIX locale pattern, with valid metadata
-        (non-empty name: str, direction: 'ltr' | 'rtl') and recursive string leaves."""
+        (non-empty name: str, direction: 'ltr' | 'rtl') and recursive string leaves.
+
+        Markup is limited to plain formatting tags: Qt renders labels and tooltips
+        as rich text and would load images referenced by a translation."""
         if not isinstance(payload, dict):
             logger.warning("Translation payload rejected: root is not a dictionary.")
             return False
@@ -422,6 +431,11 @@ class LocalizationManager(QObject):
                     for k, v in node.items()
                 )
             return isinstance(node, str)
+
+        def _has_unsafe_markup(node: object) -> bool:
+            if isinstance(node, dict):
+                return any(_has_unsafe_markup(v) for v in node.values())
+            return isinstance(node, str) and "<" in _FORMATTING_TAGS.sub("", node)
 
         for locale_code, content in payload.items():
             if not isinstance(locale_code, str) or not _LOCALES.match(locale_code):
@@ -461,6 +475,12 @@ class LocalizationManager(QObject):
             if not _has_only_string_leaves(content):
                 logger.warning(
                     "Translation payload rejected: locale '%s' contains non-string leaves or empty dicts.",
+                    locale_code,
+                )
+                return False
+            if _has_unsafe_markup(content):
+                logger.warning(
+                    "Translation payload rejected: locale '%s' contains unsupported markup.",
                     locale_code,
                 )
                 return False

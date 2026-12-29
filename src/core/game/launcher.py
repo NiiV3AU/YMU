@@ -9,7 +9,12 @@ from typing import TYPE_CHECKING
 
 from core import menu_modes
 from core.config import get_config
-from core.win32.process import _get_process_image_path, find_gta_pid
+from core.win32.process import (
+    _get_process_image_path,
+    find_gta_pid,
+    is_admin,
+    open_via_shell,
+)
 
 if TYPE_CHECKING:
     from core.menu_modes import MenuMode
@@ -40,7 +45,8 @@ def get_gta_directory(mode: "MenuMode | None" = None) -> str | None:
     Resolution precedence:
     1. User-configured custom directory in config ('paths.gta_dir') if valid.
     2. Process image path of the currently running GTA V process.
-    3. Rockstar registry install directory for the edition.
+    3. Directory found by an earlier call, e.g. from a game that has since closed.
+    4. Rockstar registry install directory for the edition.
     """
     custom_dir = get_config().get_gta_dir()
     if custom_dir and isinstance(custom_dir, str) and os.path.isdir(custom_dir):
@@ -48,11 +54,6 @@ def get_gta_directory(mode: "MenuMode | None" = None) -> str | None:
 
     if mode is None:
         mode = menu_modes.get_mode(get_config().get_mode_key())
-
-    with _dir_cache_lock:
-        cached = _gta_dir_cache.get(mode.key)
-        if cached and os.path.isdir(cached):
-            return cached
 
     pid = find_gta_pid(mode.target_executables)
     if pid:
@@ -63,6 +64,11 @@ def get_gta_directory(mode: "MenuMode | None" = None) -> str | None:
                 _gta_dir_cache[mode.key] = resolved
             return resolved
 
+    with _dir_cache_lock:
+        cached = _gta_dir_cache.get(mode.key)
+        if cached and os.path.isdir(cached):
+            return cached
+
     reg_dir = menu_modes.get_install_dir(mode)
     if reg_dir and os.path.isdir(reg_dir):
         with _dir_cache_lock:
@@ -72,11 +78,26 @@ def get_gta_directory(mode: "MenuMode | None" = None) -> str | None:
     return None
 
 
+def _start_executable(path: str) -> None:
+    if is_admin():
+        open_via_shell(path)
+    else:
+        os.startfile(path)
+
+
+def _open_store_uri(uri: str) -> bool:
+    if is_admin():
+        open_via_shell(uri)
+        return True
+    return webbrowser.open(uri)
+
+
 def start_game_from_dir(path: str, mode: "MenuMode") -> str:
     """Finds the edition's launch executable inside `path` and starts it.
 
     PlayGTAV.exe is the standard launcher shim; the direct edition executable
-    is the fallback for custom/exotic installs.
+    is the fallback for custom/exotic installs. The game never inherits
+    administrator rights from an elevated YMU.
     """
     executable_path = next(
         (
@@ -90,7 +111,7 @@ def start_game_from_dir(path: str, mode: "MenuMode") -> str:
         logger.error(f"Executable not found at '{path}'")
         raise FileNotFoundError("no_exe_found", path)
     try:
-        os.startfile(executable_path)
+        _start_executable(executable_path)
         return "Success"
     except OSError as e:
         logger.exception(f"Failed to start {executable_path}")
@@ -117,7 +138,7 @@ def launch_game(
 
     if uri:
         try:
-            opened = webbrowser.open(uri)
+            opened = _open_store_uri(uri)
         except Exception as e:
             logger.exception(f"Failed to open URI for {launcher_key}")
             raise RuntimeError(f"Could not send command to {launcher_key}.") from e

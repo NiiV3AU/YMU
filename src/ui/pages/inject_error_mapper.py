@@ -69,8 +69,8 @@ def map_injection_error(
                 "Inject.Error.DllMissing",
                 "The menu DLL wasn't found on disk.\n"
                 "Your antivirus may have quarantined it — YimMenu is often "
-                "flagged. Add an exclusion, then re-download it on the "
-                "Download page.",
+                "flagged. Add an exception for this file only, then "
+                "re-download it on the Download page.",
             ),
             12000,
         )

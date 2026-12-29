@@ -1,6 +1,7 @@
 # release_service.py
 
 import abc
+import contextlib
 import copy
 import hashlib
 import json
@@ -10,12 +11,12 @@ import re
 import tempfile
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Generator
 from dataclasses import dataclass
 from datetime import UTC
 from email.utils import parsedate_to_datetime
 from typing import Any, Protocol, runtime_checkable
-from urllib.parse import urlparse
+from urllib.parse import unquote, urlparse
 
 import requests
 
@@ -134,6 +135,9 @@ def get_cached_release(
 ) -> tuple[ReleaseData | None, str | None, bool]:
     """
     Returns (ReleaseData or None, etag or None, is_fresh: bool).
+
+    The cache file is user-writable, so an entry only counts when its URL points
+    to a release of `repo` and its timestamp does not lie in the future.
     """
     with _cache_lock:
         cache = _read_cache()
@@ -160,7 +164,11 @@ def get_cached_release(
         except (KeyError, TypeError):
             return (None, etag, False)
 
-        is_fresh = (time.time() - timestamp) < max_age
+        if not _is_github_release_url(rel_data.download_url, repo):
+            logger.warning("Ignoring cached release with foreign URL for '%s'.", repo)
+            return (None, None, False)
+
+        is_fresh = 0 <= (time.time() - timestamp) < max_age
         return (rel_data, etag, is_fresh)
 
 
@@ -195,6 +203,29 @@ def touch_cached_release(repo: str) -> None:
             entry["timestamp"] = time.time()
             cache[repo] = entry
             _write_cache(cache)
+
+
+_DLL_HASHES_KEY = "dll_hashes"
+
+
+def get_remembered_dll_hash(dll_name: str) -> str | None:
+    """Return the SHA-256 a menu DLL had when YMU last accepted it."""
+    with _cache_lock:
+        hashes = _read_cache().get(_DLL_HASHES_KEY)
+    value = hashes.get(dll_name.lower()) if isinstance(hashes, dict) else None
+    return value if isinstance(value, str) else None
+
+
+def remember_dll_hash(dll_name: str, sha256: str) -> None:
+    """Store the SHA-256 that a menu DLL must still have at injection time."""
+    with _cache_lock:
+        cache = _read_cache()
+        hashes = cache.get(_DLL_HASHES_KEY)
+        if not isinstance(hashes, dict):
+            hashes = {}
+        hashes[dll_name.lower()] = sha256.lower()
+        cache[_DLL_HASHES_KEY] = hashes
+        _write_cache(cache)
 
 
 class ReleaseProvider(abc.ABC):
@@ -255,6 +286,19 @@ def _is_https_url(url: str) -> bool:
     return parsed.scheme.lower() == "https" and bool(parsed.netloc)
 
 
+def _is_github_release_url(url: str, repo: str | None = None) -> bool:
+    """True for HTTPS URLs below a GitHub releases page, optionally of one `repo`."""
+    if not _is_https_url(url):
+        return False
+    parsed = urlparse(url.strip())
+    path = unquote(parsed.path).lower()
+    if parsed.netloc.lower() != "github.com" or ".." in path.split("/"):
+        return False
+    if repo is not None:
+        return path.startswith(f"/{repo.lower()}/releases/")
+    return re.match(r"/[^/]+/[^/]+/releases/", path) is not None
+
+
 def _get_header_ci(headers: Any, name: str) -> str | None:
     if headers is None:
         return None
@@ -306,19 +350,34 @@ def extract_checksum_from_asset(asset: dict) -> str | None:
 class GitHubAPIProvider(ReleaseProvider):
     """Implementation of the ReleaseProvider that uses the GitHub API with persistent ETag caching."""
 
-    def __init__(self, repository: str, asset_extension: str = ".dll"):
+    def __init__(
+        self,
+        repository: str,
+        asset_extension: str = ".dll",
+        *,
+        asset_name: str | None = None,
+    ):
         """
         Initializes the provider for a specific GitHub repository.
         :param repository: The repository name in the format "User/Repo".
         :param asset_extension: The file extension of the main asset (or "" for any).
+        :param asset_name: The exact asset file name to accept, ignoring case.
         """
         self.repository = repository
         self.api_url = f"https://api.github.com/repos/{repository}/releases/latest"
         self.asset_extension = asset_extension
+        self.asset_name = asset_name
         self.headers = {
             "Accept": "application/vnd.github.v3+json",
             "User-Agent": USER_AGENT,
         }
+
+    def _accepts_asset(self, name: object) -> bool:
+        if not isinstance(name, str):
+            return False
+        if self.asset_name is not None:
+            return name.lower() == self.asset_name.lower()
+        return name.lower().endswith(self.asset_extension.lower())
 
     def get_latest_release(
         self,
@@ -328,23 +387,50 @@ class GitHubAPIProvider(ReleaseProvider):
     ) -> ReleaseData | None:
         """Fetches the latest release from the GitHub API and parses the data.
         Uses persistent disk caching and ETag conditional requests to avoid rate limits.
+        If GitHub is unreachable or rate-limited, an expired cache entry is returned
+        instead of an error unless `force_refresh` is set.
 
         :param force_refresh: If True, bypasses disk caching and ETag validation.
         :param cancel_event: Optional cooperative cancellation token.
         :return: A ReleaseData object or None if no release exists.
         :raises RateLimitException: If GitHub API returns HTTP 403/429 rate limit exceeded.
-        :raises SecurityException: If GitHub API returns a non-HTTPS release download URL.
+        :raises SecurityException: If GitHub API returns a download URL outside GitHub releases.
         :raises requests.RequestException: If network communication or HTTP status fails.
         :raises ValueError: If response JSON payload cannot be decoded or is invalid.
         """
         cached_data, cached_etag, is_fresh = get_cached_release(self.repository)
+        if (
+            cached_data is not None
+            and self.asset_extension
+            and not self._accepts_asset(cached_data.asset_name)
+        ):
+            cached_data = None
 
         if is_fresh and not force_refresh and cached_data is not None:
             logger.debug(f"Using fresh disk-cached release for {self.repository}.")
             return cached_data
 
+        try:
+            return self._fetch_latest_release(
+                None if force_refresh else cached_data, cached_etag, cancel_event
+            )
+        except (RateLimitException, requests.exceptions.RequestException) as e:
+            if force_refresh or cached_data is None:
+                raise
+            logger.warning(
+                f"Release check for {self.repository} failed ({e}). Using cached data."
+            )
+            return cached_data
+
+    def _fetch_latest_release(
+        self,
+        cached_data: ReleaseData | None,
+        cached_etag: str | None,
+        cancel_event: threading.Event | None,
+    ) -> ReleaseData | None:
+        """Queries the GitHub API, revalidating `cached_data` by its ETag if given."""
         req_headers = self.headers.copy()
-        if cached_etag and cached_data is not None and not force_refresh:
+        if cached_etag and cached_data is not None:
             req_headers["If-None-Match"] = cached_etag
 
         try:
@@ -419,11 +505,7 @@ class GitHubAPIProvider(ReleaseProvider):
                 for asset in assets:
                     if not isinstance(asset, dict):
                         continue
-                    if (
-                        str(asset.get("name", ""))
-                        .lower()
-                        .endswith(self.asset_extension.lower())
-                    ):
+                    if self._accepts_asset(asset.get("name")):
                         download_url = asset.get("browser_download_url")
                         asset_name = asset.get("name")
                         asset_digest = extract_checksum_from_asset(asset)
@@ -440,11 +522,11 @@ class GitHubAPIProvider(ReleaseProvider):
                 )
                 return None
 
-            if (self.asset_extension or download_url) and not _is_https_url(
+            if (self.asset_extension or download_url) and not _is_github_release_url(
                 str(download_url or "")
             ):
                 raise SecurityException(
-                    f"Rejected non-HTTPS release download URL: {download_url!r}"
+                    f"Rejected release URL outside GitHub: {download_url!r}"
                 )
 
             notes_checksum = extract_checksum_from_release(release_notes)
@@ -506,6 +588,110 @@ def get_local_sha256(dll_path: str) -> str | None:
         return None
 
 
+_BROKEN_STREAM_ERRORS = (
+    requests.exceptions.ConnectionError,
+    requests.exceptions.Timeout,
+    requests.exceptions.ChunkedEncodingError,
+)
+_DOWNLOAD_DEADLINE_SECONDS = 120
+_MAX_FAILED_RESUMES = 5
+_RESUME_WAIT_SECONDS = 2.0
+
+
+def _open_download(
+    url: str,
+    cancel_event: threading.Event | None,
+    range_header: dict[str, str] | None = None,
+) -> requests.Response:
+    return http_get(
+        url,
+        stream=True,
+        timeout=30,
+        headers={"User-Agent": USER_AGENT, **(range_header or {})},
+        cancel_event=cancel_event,
+    )
+
+
+def _resume_download(
+    url: str,
+    offset: int,
+    total_size: int,
+    etag: str,
+    cancel_event: threading.Event | None,
+) -> requests.Response:
+    """Request the rest of a file and confirm that it is still the same file.
+
+    GitHub's storage ignores If-Range, so ETag and range are compared here.
+    """
+    response = _open_download(url, cancel_event, {"Range": f"bytes={offset}-"})
+    try:
+        response.raise_for_status()
+        expected_range = f"bytes {offset}-{total_size - 1}/{total_size}"
+        if (
+            response.status_code != 206
+            or _get_header_ci(response.headers, "Content-Range") != expected_range
+            or _get_header_ci(response.headers, "ETag") != etag
+        ):
+            raise requests.exceptions.RequestException(
+                "Server cannot resume the interrupted download"
+            )
+    except BaseException:
+        response.close()
+        raise
+    return response
+
+
+def _iter_resumable(
+    response: requests.Response,
+    url: str,
+    resume_size: int,
+    deadline: float,
+    cancel_event: threading.Event | None,
+) -> Generator[bytes, None, None]:
+    """Yield the response body and reconnect where a stalled connection broke off.
+
+    `http_get` keeps read timeouts short because a blocked read cannot be
+    interrupted when YMU closes. Resuming keeps such a timeout from failing the
+    download. A `resume_size` of 0 marks a body that cannot be resumed.
+    """
+    etag = _get_header_ci(response.headers, "ETag") or ""
+    can_resume = resume_size > 0 and etag != "" and not etag.startswith("W/")
+    current: requests.Response | None = response
+    received = 0
+    failures = 0
+    try:
+        while True:
+            try:
+                if current is None:
+                    current = _resume_download(
+                        url, received, resume_size, etag, cancel_event
+                    )
+                for chunk in current.iter_content(chunk_size=8192):
+                    received += len(chunk)
+                    failures = 0
+                    yield chunk
+                return
+            except _BROKEN_STREAM_ERRORS as e:
+                if current is not None:
+                    current.close()
+                    current = None
+                failures += 1
+                if (
+                    not can_resume
+                    or failures > _MAX_FAILED_RESUMES
+                    or time.monotonic() >= deadline
+                ):
+                    raise
+                logger.warning(
+                    f"Download interrupted at {received} of {resume_size} bytes, resuming: {e}"
+                )
+            if failures > 1:
+                (cancel_event or threading.Event()).wait(_RESUME_WAIT_SECONDS)
+    finally:
+        if current is not None:
+            current.close()
+
+
 def download_and_verify_release(
     release_data: ReleaseData,
     progress_signal: ProgressReporter | None = None,
@@ -547,14 +733,7 @@ def download_and_verify_release(
     tmp_path: str | None = None
 
     try:
-        headers = {"User-Agent": USER_AGENT}
-        response = http_get(
-            release_data.download_url,
-            stream=True,
-            timeout=30,
-            headers=headers,
-            cancel_event=cancel_event,
-        )
+        response = _open_download(release_data.download_url, cancel_event)
         stream_hasher = hashlib.sha256()
         try:
             response.raise_for_status()
@@ -571,27 +750,38 @@ def download_and_verify_release(
 
             downloaded_size = 0
             last_percentage = -1
-            start_time = time.monotonic()
+            deadline = time.monotonic() + _DOWNLOAD_DEADLINE_SECONDS
 
             os.makedirs(download_dir, exist_ok=True)
 
-            with tempfile.NamedTemporaryFile(
-                mode="wb",
-                dir=download_dir,
-                prefix=f".{safe_name}.",
-                suffix=".tmp",
-                delete=False,
-            ) as f:
+            with (
+                contextlib.closing(
+                    _iter_resumable(
+                        response,
+                        release_data.download_url,
+                        0 if is_compressed else total_size,
+                        deadline,
+                        cancel_event,
+                    )
+                ) as chunks,
+                tempfile.NamedTemporaryFile(
+                    mode="wb",
+                    dir=download_dir,
+                    prefix=f".{safe_name}.",
+                    suffix=".tmp",
+                    delete=False,
+                ) as f,
+            ):
                 tmp_path = f.name
-                for chunk in response.iter_content(chunk_size=8192):
+                for chunk in chunks:
                     if cancel_event and cancel_event.is_set():
                         logger.info(
                             f"Download of '{safe_name}' cancelled cooperatively."
                         )
                         return (False, False)
-                    if time.monotonic() - start_time > 120:
+                    if time.monotonic() > deadline:
                         raise requests.exceptions.ReadTimeout(
-                            "Download exceeded 120s deadline"
+                            f"Download exceeded {_DOWNLOAD_DEADLINE_SECONDS}s deadline"
                         )
                     if not chunk:
                         continue
@@ -667,6 +857,7 @@ def download_and_verify_release(
                 f"Permission denied replacing '{download_path}' (winerror={winerror}): {e}"
             )
             raise
+        remember_dll_hash(safe_name, stream_hasher.hexdigest())
         return (True, is_verified)
 
     except RuntimeError:

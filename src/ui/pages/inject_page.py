@@ -19,8 +19,9 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from core import process_manager
+from core import menu_modes, process_manager
 from core.config import get_config
+from core.dll_integrity import ensure_dll_unchanged
 from core.game.launcher import invalidate_gta_dir_cache, launch_game
 from core.models import ProcessScanResult, TaskContext
 from core.paths import YMU_DLL_DIR, icon
@@ -898,7 +899,12 @@ class InjectPage(QWidget):
         self._inject_precheck_active = False
         self.on_task_error(error)
 
-    def _begin_injection_with_pid(self, mode_key: str, target_pid: int | None) -> None:
+    def _begin_injection_with_pid(
+        self,
+        mode_key: str,
+        target_pid: int | None,
+        accepted_sha256: str | None = None,
+    ) -> None:
         if target_pid is None:
             self.gta_pid = None
             self._set_state(self.STATE_IDLE)
@@ -917,6 +923,7 @@ class InjectPage(QWidget):
             target_pid,
             target_dll,
             mode_key,
+            accepted_sha256,
             context=TaskContext(mode_key=mode_key),
             pass_cancel_event=True,
             on_finished=self.on_injection_complete,
@@ -977,11 +984,47 @@ class InjectPage(QWidget):
             return False
         return clicked is proceed
 
+    def _resolve_changed_dll(self, mode_key: str, current_sha256: str) -> None:
+        """Ask what to do about a DLL that was altered after its download."""
+        tr = self.loc_manager.tr
+        box = QMessageBox(self)
+        box.setIcon(QMessageBox.Icon.Warning)
+        box.setWindowTitle(tr("Inject.DllChanged.Title", "DLL Has Changed"))
+        box.setText(
+            tr(
+                "Inject.DllChanged.Warn",
+                "The menu DLL is no longer the file YMU downloaded. It may be "
+                "damaged or was replaced by another program.\n\n"
+                "If you did not replace it yourself, download it again.",
+            )
+        )
+        redownload = box.addButton(
+            tr("Inject.Error.RedownloadAction", "Re-download DLL"),
+            QMessageBox.ButtonRole.ActionRole,
+        )
+        proceed = box.addButton(
+            tr("Inject.BattlEye.Proceed", "Inject anyway"),
+            QMessageBox.ButtonRole.AcceptRole,
+        )
+        cancel = box.addButton(
+            tr("Common.Cancel", "Cancel"), QMessageBox.ButtonRole.RejectRole
+        )
+        box.setDefaultButton(cancel)
+        box.exec()
+
+        clicked = box.clickedButton()
+        if clicked is redownload:
+            self._navigate_to_download()
+        elif clicked is proceed and mode_key == self.get_mode().key:
+            # The process scan kept running behind the dialog, so gta_pid is current.
+            self._begin_injection_with_pid(mode_key, self.gta_pid, current_sha256)
+
     def _inject_logic(
         self,
         pid: int,
         dll_to_inject: str,
         mode_key: str,
+        accepted_sha256: str | None = None,
         cancel_event: threading.Event | None = None,
     ) -> tuple[str, str]:
         """Contains the actual logic for injecting the DLL."""
@@ -991,8 +1034,14 @@ class InjectPage(QWidget):
         if not dll_to_inject:
             raise process_manager.InjectionError("dll_missing", mode_key=mode_key)
 
+        mode = menu_modes.get_mode(mode_key)
+        ensure_dll_unchanged(mode, dll_to_inject, accepted_sha256)
+
         success = process_manager.inject_dll(
-            pid, dll_to_inject, cancel_event=cancel_event
+            pid,
+            dll_to_inject,
+            cancel_event=cancel_event,
+            expected_executables=mode.target_executables,
         )
 
         if success:
@@ -1103,6 +1152,9 @@ class InjectPage(QWidget):
         else:
             self._set_state(self.STATE_IDLE)
         if isinstance(actual_error, process_manager.InjectionError):
+            if actual_error.reason == "dll_changed":
+                self._resolve_changed_dll(self.get_mode().key, actual_error.detail)
+                return
             title, message, duration = self._injection_error_message(actual_error)
             action_text = None
             action_callback = None

@@ -53,12 +53,14 @@ def inject_dll(
     pid: int,
     dll_path: str,
     cancel_event: threading.Event | None = None,
+    expected_executables: tuple[str, ...] = (),
 ) -> bool:
     """Injects a DLL into a process with the given PID."""
     return _injector.inject_dll(
         pid,
         dll_path,
         cancel_event=cancel_event,
+        expected_executables=expected_executables,
         native_inject_func=_injector._native_inject,
         verify_func=is_dll_loaded_in_process,
         pid_exists_func=pid_exists,
@@ -78,8 +80,7 @@ def set_nobattleye_enabled(gta_dir: str, enable: bool) -> bool:
     return _commandline.set_nobattleye_enabled(
         gta_dir,
         enable,
-        elevated_write_func=_commandline._elevated_write_file,
-        elevated_delete_func=_commandline._elevated_delete_file,
+        elevated_func=_commandline._elevated_set_nobattleye,
     )
 
 

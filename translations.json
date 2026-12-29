@@ -74,7 +74,7 @@
         "NewVersion": "A new version is ready to be downloaded.",
         "CheckFailed": "Failed to check for updates",
         "SuccessTitle": "Download Complete",
-        "SuccessMsg": "DLL successfully downloaded and verified!",
+        "SuccessMsg": "DLL downloaded. Its checksum matches the one on GitHub.",
         "FailedTitle": "Download Failed",
         "FailedMsg": "Verification failed. Please check the logs.",
         "UpdateTitle": "{0} Update",
@@ -82,7 +82,7 @@
       },
       "Help": {
         "Title": "DLL & FSL Info",
-        "DllSteps": "1. Click on [Download]\n2. Wait for the download to finish\n3. The file is in the '%LOCALAPPDATA%/YMU/dll' folder\n\nIf the file gets deleted, add an exception\nin your antivirus or disable it temporarily.",
+        "DllSteps": "1. Click on [Download]\n2. Wait for the download to finish\n3. The file is in the '%LOCALAPPDATA%/YMU/dll' folder\n\nIf your antivirus removes the file, add an exception\nfor this file only. Keep your antivirus enabled.",
         "FslSteps": "1. Download FSL (link provided in the Risks tab)\n2. Open your GTA V directory\n3. Drop the WINMM.dll in the folder\n   (filename MUST be exactly 'WINMM.dll')\n4. Disable BattlEye in the Rockstar Games Launcher\n5. Done!"
       },
       "Tooltip": {
@@ -148,7 +148,7 @@
         "ModuleNotFoundTitle": "Injection Failed",
         "ModuleNotFound": "GTA V could not load the YimMenu DLL — it may be incomplete or missing a dependency.\nRe-download it on the Download page. If it keeps failing, install the latest Microsoft Visual C++ Redistributable (x64).",
         "DllMissingTitle": "DLL Not Found",
-        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exclusion, then re-download it on the Download page.",
+        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exception for this file only, then re-download it on the Download page.",
         "NotADllTitle": "Not a Valid DLL",
         "NotADll": "The selected file isn't a valid Windows DLL.\nPick the correct YimMenu DLL, or use YMU's built-in download to get the right one.",
         "BadArchTitle": "Incompatible DLL",
@@ -165,6 +165,10 @@
         "Warn": "BattlEye is active. Injecting while it runs can get your account banned and will often fail outright.\n\nThis is entirely your decision and at your own risk — disabling BattlEye in your launcher first is strongly recommended.",
         "Proceed": "Inject anyway",
         "Learn": "How to disable"
+      },
+      "DllChanged": {
+        "Title": "DLL Has Changed",
+        "Warn": "The menu DLL is no longer the file YMU downloaded. It may be damaged or was replaced by another program.\n\nIf you did not replace it yourself, download it again."
       }
     },
     "Settings": {
@@ -412,7 +416,7 @@
         "NewVersion": "Eine neue Version steht zum Download bereit.",
         "CheckFailed": "Update-Check fehlgeschlagen",
         "SuccessTitle": "Download abgeschlossen",
-        "SuccessMsg": "DLL erfolgreich heruntergeladen und verifiziert!",
+        "SuccessMsg": "DLL heruntergeladen. Die Prüfsumme stimmt mit GitHub überein.",
         "FailedTitle": "Download fehlgeschlagen",
         "FailedMsg": "Verifizierung fehlgeschlagen. Bitte Logs prüfen.",
         "UpdateTitle": "{0} Update",
@@ -420,7 +424,7 @@
       },
       "Help": {
         "Title": "Infos zu DLL & FSL",
-        "DllSteps": "1. Klicke auf [Download]\n2. Warte bis der Download fertig ist\n3. Die Datei liegt im '%LOCALAPPDATA%/YMU/dll'-Ordner\n\nFalls die Datei gelöscht wird: Füge eine Ausnahme\nzu deinem Antivirus hinzu oder deaktiviere es kurz.",
+        "DllSteps": "1. Klicke auf [Download]\n2. Warte bis der Download fertig ist\n3. Die Datei liegt im '%LOCALAPPDATA%/YMU/dll'-Ordner\n\nFalls dein Virenscanner die Datei löscht: Füge eine Ausnahme\nnur für diese Datei hinzu. Lass den Virenscanner eingeschaltet.",
         "FslSteps": "1. Lade FSL herunter (Link auf der Risiken-Seite)\n2. Öffne dein GTA V-Verzeichnis\n3. Zieh die WINMM.dll in den Ordner\n   (Dateiname MUSS genau 'WINMM.dll' sein)\n4. Deaktiviere BattlEye im Rockstar Games Launcher\n5. Fertig!"
       },
       "Tooltip": {
@@ -486,7 +490,7 @@
         "ModuleNotFoundTitle": "Injection fehlgeschlagen",
         "ModuleNotFound": "GTA V konnte die YimMenu-DLL nicht laden – sie ist möglicherweise unvollständig oder es fehlt eine Abhängigkeit.\nLade sie auf der Download-Seite erneut herunter. Wenn es weiterhin fehlschlägt, installiere das neueste Microsoft Visual C++ Redistributable (x64).",
         "DllMissingTitle": "DLL nicht gefunden",
-        "DllMissing": "Die Menü-DLL wurde auf dem Datenträger nicht gefunden.\nDein Antivirenprogramm hat sie möglicherweise unter Quarantäne gestellt – YimMenu wird häufig fälschlicherweise markiert. Füge eine Ausnahme hinzu und lade sie auf der Download-Seite erneut herunter.",
+        "DllMissing": "Die Menü-DLL wurde auf dem Datenträger nicht gefunden.\nDein Antivirenprogramm hat sie möglicherweise unter Quarantäne gestellt – YimMenu wird häufig fälschlicherweise markiert. Füge eine Ausnahme nur für diese Datei hinzu und lade sie auf der Download-Seite erneut herunter.",
         "NotADllTitle": "Keine gültige DLL",
         "NotADll": "Die ausgewählte Datei ist keine gültige Windows-DLL.\nWähle die richtige YimMenu-DLL oder nutze den integrierten Download von YMU.",
         "BadArchTitle": "Inkompatible DLL",
@@ -503,6 +507,10 @@
         "Warn": "BattlEye ist aktiv. Das Injecten bei aktiver Anti-Cheat-Software kann zum Bann führen und schlägt meist fehl.\n\nDies geschieht auf eigenes Risiko – es wird dringend empfohlen, BattlEye im Launcher zu deaktivieren.",
         "Proceed": "Trotzdem injecten",
         "Learn": "Anleitung zur Deaktivierung"
+      },
+      "DllChanged": {
+        "Title": "DLL wurde verändert",
+        "Warn": "Die Menü-DLL ist nicht mehr die Datei, die YMU heruntergeladen hat. Sie ist möglicherweise beschädigt oder wurde von einem anderen Programm ersetzt.\n\nWenn du sie nicht selbst ersetzt hast, lade sie erneut herunter."
       }
     },
     "Settings": {
@@ -750,7 +758,7 @@
         "NewVersion": "Een nieuwe versie staat klaar om te downloaden.",
         "CheckFailed": "Kon niet checken op updates",
         "SuccessTitle": "Download voltooid",
-        "SuccessMsg": "DLL succesvol gedownload en geverifieerd!",
+        "SuccessMsg": "DLL gedownload. De checksum komt overeen met die op GitHub.",
         "FailedTitle": "Download mislukt",
         "FailedMsg": "Verificatie mislukt. Check alsjeblieft de logs.",
         "UpdateTitle": "{0}-update",
@@ -758,7 +766,7 @@
       },
       "Help": {
         "Title": "DLL- en FSL-info",
-        "DllSteps": "1. Klik op [Download]\n2. Wacht tot de download klaar is\n3. Het bestand staat in de '%LOCALAPPDATA%/YMU/dll' map\n\nAls het bestand wordt verwijderd, voeg een uitzondering\ntoe in je antivirus of schakel deze tijdelijk uit.",
+        "DllSteps": "1. Klik op [Download]\n2. Wacht tot de download klaar is\n3. Het bestand staat in de '%LOCALAPPDATA%/YMU/dll' map\n\nAls je antivirus het bestand verwijdert, voeg dan alleen\nvoor dit bestand een uitzondering toe. Laat je antivirus aan staan.",
         "FslSteps": "1. Download FSL (link op de Risico's-pagina)\n2. Open je GTA V-map\n3. Zet de WINMM.dll in de map\n   (bestandsnaam MOET exact 'WINMM.dll' zijn)\n4. Schakel BattlEye uit in de Rockstar Games Launcher\n5. Klaar!"
       },
       "Tooltip": {
@@ -824,7 +832,7 @@
         "ModuleNotFoundTitle": "Injection Failed",
         "ModuleNotFound": "GTA V could not load the YimMenu DLL — it may be incomplete or missing a dependency.\nRe-download it on the Download page. If it keeps failing, install the latest Microsoft Visual C++ Redistributable (x64).",
         "DllMissingTitle": "DLL Not Found",
-        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exclusion, then re-download it on the Download page.",
+        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exception for this file only, then re-download it on the Download page.",
         "NotADllTitle": "Not a Valid DLL",
         "NotADll": "The selected file isn't a valid Windows DLL.\nPick the correct YimMenu DLL, or use YMU's built-in download to get the right one.",
         "BadArchTitle": "Incompatible DLL",
@@ -841,6 +849,10 @@
         "Warn": "BattlEye is actief. Injecteren terwijl het draait kan ertoe leiden dat je account verbannen wordt en zal vaak direct mislukken.\n\nDit is geheel jouw beslissing en op eigen risico — het vooraf uitschakelen van BattlEye in je launcher wordt sterk aanbevolen.",
         "Proceed": "Toch injecteren",
         "Learn": "Hoe uit te schakelen"
+      },
+      "DllChanged": {
+        "Title": "DLL is gewijzigd",
+        "Warn": "De menu-DLL is niet meer het bestand dat YMU heeft gedownload. Het bestand is mogelijk beschadigd of door een ander programma vervangen.\n\nAls je het niet zelf hebt vervangen, download het dan opnieuw."
       }
     },
     "Settings": {
@@ -1088,7 +1100,7 @@
         "NewVersion": "Une nouvelle version est prête à être téléchargée.",
         "CheckFailed": "Échec de la recherche de mises à jour",
         "SuccessTitle": "Téléchargement Terminé",
-        "SuccessMsg": "DLL téléchargée et vérifiée avec succès !",
+        "SuccessMsg": "DLL téléchargée. Sa somme de contrôle correspond à celle de GitHub.",
         "FailedTitle": "Échec du Téléchargement",
         "FailedMsg": "Échec de la vérification. Vérifie les logs.",
         "UpdateTitle": "Mise à jour {0}",
@@ -1096,7 +1108,7 @@
       },
       "Help": {
         "Title": "Infos DLL & FSL",
-        "DllSteps": "1. Clique sur [Télécharger]\n2. Attends la fin du téléchargement\n3. Le fichier est dans le dossier '%LOCALAPPDATA%/YMU/dll'\n\nSi le fichier est supprimé, ajoute une exception\ndans ton antivirus ou désactive-le temporairement.",
+        "DllSteps": "1. Clique sur [Télécharger]\n2. Attends la fin du téléchargement\n3. Le fichier est dans le dossier '%LOCALAPPDATA%/YMU/dll'\n\nSi ton antivirus supprime le fichier, ajoute une exception\nuniquement pour ce fichier. Laisse ton antivirus activé.",
         "FslSteps": "1. Télécharge FSL (lien sur la page Risques)\n2. Ouvre ton répertoire GTA V\n3. Place le fichier WINMM.dll dans le dossier\n   (le nom DOIT être exactement 'WINMM.dll')\n4. Désactive BattlEye dans le Rockstar Games Launcher\n5. Terminé !"
       },
       "Tooltip": {
@@ -1162,7 +1174,7 @@
         "ModuleNotFoundTitle": "Injection Failed",
         "ModuleNotFound": "GTA V could not load the YimMenu DLL — it may be incomplete or missing a dependency.\nRe-download it on the Download page. If it keeps failing, install the latest Microsoft Visual C++ Redistributable (x64).",
         "DllMissingTitle": "DLL Not Found",
-        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exclusion, then re-download it on the Download page.",
+        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exception for this file only, then re-download it on the Download page.",
         "NotADllTitle": "Not a Valid DLL",
         "NotADll": "The selected file isn't a valid Windows DLL.\nPick the correct YimMenu DLL, or use YMU's built-in download to get the right one.",
         "BadArchTitle": "Incompatible DLL",
@@ -1179,6 +1191,10 @@
         "Warn": "BattlEye est actif. Injecter pendant qu'il fonctionne peut faire bannir ton compte et échouera très probablement.\n\nC'est entièrement ta décision et à tes propres risques — désactiver d'abord BattlEye dans ton launcher est vivement recommandé.",
         "Proceed": "Injecter quand même",
         "Learn": "Comment désactiver"
+      },
+      "DllChanged": {
+        "Title": "La DLL a été modifiée",
+        "Warn": "La DLL du menu n'est plus le fichier téléchargé par YMU. Elle est peut-être endommagée ou a été remplacée par un autre programme.\n\nSi vous ne l'avez pas remplacée vous-même, téléchargez-la à nouveau."
       }
     },
     "Settings": {
@@ -1426,7 +1442,7 @@
         "NewVersion": "Una nueva versión está lista para descargar.",
         "CheckFailed": "Fallo al buscar actualizaciones",
         "SuccessTitle": "Descarga Completa",
-        "SuccessMsg": "¡DLL descargada y verificada correctamente!",
+        "SuccessMsg": "DLL descargada. Su suma de comprobación coincide con la de GitHub.",
         "FailedTitle": "Descarga Fallida",
         "FailedMsg": "Error de verificación. Revisa los logs.",
         "UpdateTitle": "Actualización {0}",
@@ -1434,7 +1450,7 @@
       },
       "Help": {
         "Title": "Info DLL y FSL",
-        "DllSteps": "1. Haz clic en [Descargar]\n2. Espera a que termine la descarga\n3. El archivo está en la carpeta '%LOCALAPPDATA%/YMU/dll'\n\nSi el archivo se borra, añade una excepción\nen tu antivirus o desactívalo temporalmente.",
+        "DllSteps": "1. Haz clic en [Descargar]\n2. Espera a que termine la descarga\n3. El archivo está en la carpeta '%LOCALAPPDATA%/YMU/dll'\n\nSi tu antivirus borra el archivo, añade una excepción\nsolo para este archivo. Mantén el antivirus activado.",
         "FslSteps": "1. Descarga FSL (enlace en la pestaña Riesgos)\n2. Abre tu directorio de GTA V\n3. Pon el archivo WINMM.dll en la carpeta\n   (el nombre de archivo DEBE ser exactamente 'WINMM.dll')\n4. Desactiva BattlEye en Rockstar Games Launcher\n5. ¡Listo!"
       },
       "Tooltip": {
@@ -1500,7 +1516,7 @@
         "ModuleNotFoundTitle": "Injection Failed",
         "ModuleNotFound": "GTA V could not load the YimMenu DLL — it may be incomplete or missing a dependency.\nRe-download it on the Download page. If it keeps failing, install the latest Microsoft Visual C++ Redistributable (x64).",
         "DllMissingTitle": "DLL Not Found",
-        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exclusion, then re-download it on the Download page.",
+        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exception for this file only, then re-download it on the Download page.",
         "NotADllTitle": "Not a Valid DLL",
         "NotADll": "The selected file isn't a valid Windows DLL.\nPick the correct YimMenu DLL, or use YMU's built-in download to get the right one.",
         "BadArchTitle": "Incompatible DLL",
@@ -1517,6 +1533,10 @@
         "Warn": "BattlEye está activo. Inyectar mientras se ejecuta puede hacer que baneen tu cuenta y a menudo fallará por completo.\n\nEsta decisión es enteramente tuya y bajo tu propio riesgo — se recomienda encarecidamente desactivar primero BattlEye en tu launcher.",
         "Proceed": "Inyectar de todos modos",
         "Learn": "Cómo desactivar"
+      },
+      "DllChanged": {
+        "Title": "La DLL ha cambiado",
+        "Warn": "La DLL del menú ya no es el archivo que descargó YMU. Puede estar dañada o haber sido reemplazada por otro programa.\n\nSi no la reemplazaste tú, descárgala de nuevo."
       }
     },
     "Settings": {
@@ -1764,7 +1784,7 @@
         "NewVersion": "Uma nova versão está pronta para download.",
         "CheckFailed": "Falha ao verificar atualizações",
         "SuccessTitle": "Download Concluído",
-        "SuccessMsg": "DLL baixada e verificada com sucesso!",
+        "SuccessMsg": "DLL baixada. O checksum corresponde ao do GitHub.",
         "FailedTitle": "Falha no Download",
         "FailedMsg": "Falha na verificação. Por favor, verifique os logs.",
         "UpdateTitle": "Update do {0}",
@@ -1772,7 +1792,7 @@
       },
       "Help": {
         "Title": "Info sobre DLL e FSL",
-        "DllSteps": "1. Clique em [Baixar]\n2. Aguarde o download terminar\n3. O arquivo está na pasta '%LOCALAPPDATA%/YMU/dll'\n\nSe o arquivo for deletado, adicione uma exceção\nno seu antivírus ou desative-o temporariamente.",
+        "DllSteps": "1. Clique em [Baixar]\n2. Aguarde o download terminar\n3. O arquivo está na pasta '%LOCALAPPDATA%/YMU/dll'\n\nSe o antivírus remover o arquivo, adicione uma exceção\nsomente para este arquivo. Mantenha o antivírus ativado.",
         "FslSteps": "1. Baixe o FSL (link na aba Riscos)\n2. Abra o diretório do seu GTA V\n3. Coloque a WINMM.dll na pasta\n   (o nome do arquivo DEVE ser exatamente 'WINMM.dll')\n4. Desative o BattlEye no Rockstar Games Launcher\n5. Pronto!"
       },
       "Tooltip": {
@@ -1838,7 +1858,7 @@
         "ModuleNotFoundTitle": "Injection Failed",
         "ModuleNotFound": "GTA V could not load the YimMenu DLL — it may be incomplete or missing a dependency.\nRe-download it on the Download page. If it keeps failing, install the latest Microsoft Visual C++ Redistributable (x64).",
         "DllMissingTitle": "DLL Not Found",
-        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exclusion, then re-download it on the Download page.",
+        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exception for this file only, then re-download it on the Download page.",
         "NotADllTitle": "Not a Valid DLL",
         "NotADll": "The selected file isn't a valid Windows DLL.\nPick the correct YimMenu DLL, or use YMU's built-in download to get the right one.",
         "BadArchTitle": "Incompatible DLL",
@@ -1855,6 +1875,10 @@
         "Warn": "O BattlEye está ativo. Injetar enquanto ele estiver em execução pode resultar no banimento da sua conta e frequentemente falhará por completo.\n\nEsta é uma decisão inteiramente sua e por sua conta e risco — é altamente recomendável desativar o BattlEye no seu launcher primeiro.",
         "Proceed": "Injetar mesmo assim",
         "Learn": "Como desativar"
+      },
+      "DllChanged": {
+        "Title": "A DLL foi alterada",
+        "Warn": "A DLL do menu não é mais o arquivo que o YMU baixou. Ela pode estar danificada ou ter sido substituída por outro programa.\n\nSe você não a substituiu, baixe-a novamente."
       }
     },
     "Settings": {
@@ -2102,7 +2126,7 @@
         "NewVersion": "Nowa wersja jest gotowa do pobrania.",
         "CheckFailed": "Nie udało się sprawdzić aktualizacji",
         "SuccessTitle": "Pobieranie zakończone",
-        "SuccessMsg": "DLL pobrana i zweryfikowana pomyślnie!",
+        "SuccessMsg": "DLL pobrana. Suma kontrolna zgadza się z tą na GitHubie.",
         "FailedTitle": "Pobieranie nieudane",
         "FailedMsg": "Weryfikacja nieudana. Sprawdź logi.",
         "UpdateTitle": "Aktualizacja {0}",
@@ -2110,7 +2134,7 @@
       },
       "Help": {
         "Title": "Info o DLL i FSL",
-        "DllSteps": "1. Kliknij [Pobierz]\n2. Poczekaj na zakończenie pobierania\n3. Plik znajduje się w folderze '%LOCALAPPDATA%/YMU/dll'\n\nJeśli plik zostanie usunięty, dodaj wyjątek\nw antywirusie lub wyłącz go tymczasowo.",
+        "DllSteps": "1. Kliknij [Pobierz]\n2. Poczekaj na zakończenie pobierania\n3. Plik znajduje się w folderze '%LOCALAPPDATA%/YMU/dll'\n\nJeśli antywirus usunie plik, dodaj wyjątek\ntylko dla tego pliku. Nie wyłączaj antywirusa.",
         "FslSteps": "1. Pobierz FSL (link w zakładce Ryzyko)\n2. Otwórz katalog GTA V\n3. Umieść WINMM.dll w tym folderze\n   (nazwa MUSI być dokładnie 'WINMM.dll')\n4. Wyłącz BattlEye w Rockstar Games Launcher\n5. Gotowe!"
       },
       "Tooltip": {
@@ -2176,7 +2200,7 @@
         "ModuleNotFoundTitle": "Injection Failed",
         "ModuleNotFound": "GTA V could not load the YimMenu DLL — it may be incomplete or missing a dependency.\nRe-download it on the Download page. If it keeps failing, install the latest Microsoft Visual C++ Redistributable (x64).",
         "DllMissingTitle": "DLL Not Found",
-        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exclusion, then re-download it on the Download page.",
+        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exception for this file only, then re-download it on the Download page.",
         "NotADllTitle": "Not a Valid DLL",
         "NotADll": "The selected file isn't a valid Windows DLL.\nPick the correct YimMenu DLL, or use YMU's built-in download to get the right one.",
         "BadArchTitle": "Incompatible DLL",
@@ -2193,6 +2217,10 @@
         "Warn": "BattlEye jest aktywny. Injectowanie podczas jego działania może doprowadzić do bana konta i często kończy się całkowitym niepowodzeniem.\n\nJest to wyłącznie twoja decyzja i robisz to na własne ryzyko — zdecydowanie zaleca się wcześniejsze wyłączenie BattlEye w launcherze.",
         "Proceed": "Zainjectuj mimo to",
         "Learn": "Jak wyłączyć"
+      },
+      "DllChanged": {
+        "Title": "Plik DLL został zmieniony",
+        "Warn": "Plik DLL menu nie jest już plikiem pobranym przez YMU. Może być uszkodzony lub został podmieniony przez inny program.\n\nJeśli nie podmieniono go celowo, pobierz go ponownie."
       }
     },
     "Settings": {
@@ -2440,7 +2468,7 @@
         "NewVersion": "Новая версия готова к скачиванию.",
         "CheckFailed": "Не удалось проверить обновления",
         "SuccessTitle": "Скачивание завершено",
-        "SuccessMsg": "DLL успешно скачана и проверена!",
+        "SuccessMsg": "DLL скачана. Контрольная сумма совпадает с указанной на GitHub.",
         "FailedTitle": "Ошибка скачивания",
         "FailedMsg": "Верификация не удалась. Проверь логи.",
         "UpdateTitle": "Обновление {0}",
@@ -2448,7 +2476,7 @@
       },
       "Help": {
         "Title": "Инфо о DLL и FSL",
-        "DllSteps": "1. Нажми [Скачать]\n2. Дождись окончания загрузки\n3. Файл находится в папке '%LOCALAPPDATA%/YMU/dll'\n\nЕсли файл удалился, добавь исключение\nв антивирус или временно отключи его.",
+        "DllSteps": "1. Нажми [Скачать]\n2. Дождись окончания загрузки\n3. Файл находится в папке '%LOCALAPPDATA%/YMU/dll'\n\nЕсли антивирус удалил файл, добавь исключение\nтолько для этого файла. Не отключай антивирус.",
         "FslSteps": "1. Скачай FSL (ссылка на вкладке «Риски»)\n2. Открой папку с GTA V\n3. Перетащи WINMM.dll в эту папку\n   (имя файла ДОЛЖНО быть именно 'WINMM.dll')\n4. Отключи BattlEye в Rockstar Games Launcher\n5. Готово!"
       },
       "Tooltip": {
@@ -2514,7 +2542,7 @@
         "ModuleNotFoundTitle": "Injection Failed",
         "ModuleNotFound": "GTA V could not load the YimMenu DLL — it may be incomplete or missing a dependency.\nRe-download it on the Download page. If it keeps failing, install the latest Microsoft Visual C++ Redistributable (x64).",
         "DllMissingTitle": "DLL Not Found",
-        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exclusion, then re-download it on the Download page.",
+        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exception for this file only, then re-download it on the Download page.",
         "NotADllTitle": "Not a Valid DLL",
         "NotADll": "The selected file isn't a valid Windows DLL.\nPick the correct YimMenu DLL, or use YMU's built-in download to get the right one.",
         "BadArchTitle": "Incompatible DLL",
@@ -2531,6 +2559,10 @@
         "Warn": "BattlEye активен. Инжект во время его работы может привести к бану аккаунта и чаще всего завершается ошибкой.\n\nЭто исключительно твоё решение и твой риск — настоятельно рекомендуется сначала отключить BattlEye в лаунчере.",
         "Proceed": "Всё равно заинжектить",
         "Learn": "Как отключить"
+      },
+      "DllChanged": {
+        "Title": "DLL изменена",
+        "Warn": "DLL меню больше не совпадает с файлом, который скачал YMU. Возможно, она повреждена или заменена другой программой.\n\nЕсли вы не заменяли её сами, скачайте её заново."
       }
     },
     "Settings": {
@@ -2778,7 +2810,7 @@
         "NewVersion": "Нова версія готова до завантаження.",
         "CheckFailed": "Не вдалося перевірити оновлення",
         "SuccessTitle": "Завантаження завершено",
-        "SuccessMsg": "DLL успішно завантажена та перевірена!",
+        "SuccessMsg": "DLL завантажено. Контрольна сума збігається з указаною на GitHub.",
         "FailedTitle": "Помилка завантаження",
         "FailedMsg": "Верифікація не вдалася. Перевір логи.",
         "UpdateTitle": "Оновлення {0}",
@@ -2786,7 +2818,7 @@
       },
       "Help": {
         "Title": "Інфо про DLL та FSL",
-        "DllSteps": "1. Натисни [Завантажити]\n2. Дочекайся завершення завантаження\n3. Файл знаходиться в папці '%LOCALAPPDATA%/YMU/dll'\n\nЯкщо файл видалився, додай виняток\nв антивірус або тимчасово вимкни його.",
+        "DllSteps": "1. Натисни [Завантажити]\n2. Дочекайся завершення завантаження\n3. Файл знаходиться в папці '%LOCALAPPDATA%/YMU/dll'\n\nЯкщо антивірус видалив файл, додай виняток\nлише для цього файлу. Не вимикай антивірус.",
         "FslSteps": "1. Завантаж FSL (посилання на вкладці «Ризики»)\n2. Відкрий теку з GTA V\n3. Перетягни WINMM.dll у цю теку\n   (ім'я файлу ПОВИННО бути саме 'WINMM.dll')\n4. Вимкни BattlEye у Rockstar Games Launcher\n5. Готово!"
       },
       "Tooltip": {
@@ -2852,7 +2884,7 @@
         "ModuleNotFoundTitle": "Injection Failed",
         "ModuleNotFound": "GTA V could not load the YimMenu DLL — it may be incomplete or missing a dependency.\nRe-download it on the Download page. If it keeps failing, install the latest Microsoft Visual C++ Redistributable (x64).",
         "DllMissingTitle": "DLL Not Found",
-        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exclusion, then re-download it on the Download page.",
+        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exception for this file only, then re-download it on the Download page.",
         "NotADllTitle": "Not a Valid DLL",
         "NotADll": "The selected file isn't a valid Windows DLL.\nPick the correct YimMenu DLL, or use YMU's built-in download to get the right one.",
         "BadArchTitle": "Incompatible DLL",
@@ -2869,6 +2901,10 @@
         "Warn": "BattlEye активний. Інжект під час його роботи може призвести до бану облікового запису та найчастіше завершується помилкою.\n\nЦе виключно твоє рішення і на твій власний ризик — наполегливо рекомендується спочатку вимкнути BattlEye у лаунчері.",
         "Proceed": "Все одно заінжектити",
         "Learn": "Як вимкнути"
+      },
+      "DllChanged": {
+        "Title": "DLL змінено",
+        "Warn": "DLL меню більше не збігається з файлом, який завантажив YMU. Можливо, її пошкоджено або замінено іншою програмою.\n\nЯкщо ви не замінювали її самі, завантажте її знову."
       }
     },
     "Settings": {
@@ -3116,7 +3152,7 @@
         "NewVersion": "Yeni bir sürüm indirilmeye hazır.",
         "CheckFailed": "Güncelleme kontrolü başarısız",
         "SuccessTitle": "İndirme Tamamlandı",
-        "SuccessMsg": "DLL başarıyla indirildi ve doğrulandı!",
+        "SuccessMsg": "DLL indirildi. Sağlama toplamı GitHub'dakiyle eşleşiyor.",
         "FailedTitle": "İndirme Başarısız",
         "FailedMsg": "Doğrulama hatası. Lütfen logları kontrol et.",
         "UpdateTitle": "{0} Güncellemesi",
@@ -3124,7 +3160,7 @@
       },
       "Help": {
         "Title": "DLL & FSL Bilgisi",
-        "DllSteps": "1. [İndir] butonuna tıkla\n2. İndirme bitene kadar bekle\n3. Dosya '%LOCALAPPDATA%/YMU/dll' klasöründe olacak\n\nEğer dosya silinirse, antivirüsüne istisna ekle\nveya geçici olarak devre dışı bırak.",
+        "DllSteps": "1. [İndir] butonuna tıkla\n2. İndirme bitene kadar bekle\n3. Dosya '%LOCALAPPDATA%/YMU/dll' klasöründe olacak\n\nAntivirüsün dosyayı silerse, yalnızca bu dosya için\nistisna ekle. Antivirüsünü açık bırak.",
         "FslSteps": "1. FSL'i indir (Riskler sayfasındaki bağlantı)\n2. GTA V klasörünü aç\n3. WINMM.dll dosyasını bu klasöre koy\n   (dosya adı TAM OLARAK 'WINMM.dll' olmalıdır)\n4. Rockstar Games Launcher'da BattlEye'ı devre dışı bırak\n5. Hazır!"
       },
       "Tooltip": {
@@ -3190,7 +3226,7 @@
         "ModuleNotFoundTitle": "Injection Failed",
         "ModuleNotFound": "GTA V could not load the YimMenu DLL — it may be incomplete or missing a dependency.\nRe-download it on the Download page. If it keeps failing, install the latest Microsoft Visual C++ Redistributable (x64).",
         "DllMissingTitle": "DLL Not Found",
-        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exclusion, then re-download it on the Download page.",
+        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exception for this file only, then re-download it on the Download page.",
         "NotADllTitle": "Not a Valid DLL",
         "NotADll": "The selected file isn't a valid Windows DLL.\nPick the correct YimMenu DLL, or use YMU's built-in download to get the right one.",
         "BadArchTitle": "Incompatible DLL",
@@ -3207,6 +3243,10 @@
         "Warn": "BattlEye aktif. Çalışırken inject etmek hesabının yasaklanmasına yol açabilir ve genellikle doğrudan başarısız olur.\n\nBu tamamen senin kararın ve kendi riskindir — önce launcher'ında BattlEye'ı kapatman şiddetle tavsiye edilir.",
         "Proceed": "Yine de inject et",
         "Learn": "Nasıl kapatılır"
+      },
+      "DllChanged": {
+        "Title": "DLL değişmiş",
+        "Warn": "Menü DLL'i artık YMU'nun indirdiği dosya değil. Bozulmuş veya başka bir program tarafından değiştirilmiş olabilir.\n\nDosyayı kendiniz değiştirmediyseniz yeniden indirin."
       }
     },
     "Settings": {
@@ -3454,7 +3494,7 @@
         "NewVersion": "新版本已准备好下载。",
         "CheckFailed": "检查更新失败",
         "SuccessTitle": "下载完成",
-        "SuccessMsg": "DLL 已成功下载并通过验证！",
+        "SuccessMsg": "DLL 已下载，校验和与 GitHub 上的一致。",
         "FailedTitle": "下载失败",
         "FailedMsg": "验证失败，请检查日志。",
         "UpdateTitle": "{0} 更新",
@@ -3462,7 +3502,7 @@
       },
       "Help": {
         "Title": "DLL 和 FSL 说明",
-        "DllSteps": "1. 点击 [下载]\n2. 等待下载完成\n3. 文件位于 '%LOCALAPPDATA%/YMU/dll' 文件夹中\n\n如果文件被删除，请在杀毒软件中添加排除项\n或暂时禁用杀毒软件。",
+        "DllSteps": "1. 点击 [下载]\n2. 等待下载完成\n3. 文件位于 '%LOCALAPPDATA%/YMU/dll' 文件夹中\n\n如果杀毒软件删除了该文件，请仅为此文件添加排除项。\n请保持杀毒软件开启。",
         "FslSteps": "1. 下载 FSL（“风险提示”页面中提供链接）\n2. 打开你的 GTA V 安装目录\n3. 将 WINMM.dll 放入该文件夹\n   （文件名必须完全是 'WINMM.dll'）\n4. 在 Rockstar Games Launcher 中关闭 BattlEye\n5. 完成！"
       },
       "Tooltip": {
@@ -3528,7 +3568,7 @@
         "ModuleNotFoundTitle": "注入失败",
         "ModuleNotFound": "GTA V 无法加载 YimMenu DLL，它可能不完整或缺少依赖项。\n请在下载页面重新下载。如果仍然失败，请安装最新的 Microsoft Visual C++ 可再发行组件（x64）。",
         "DllMissingTitle": "未找到 DLL",
-        "DllMissing": "磁盘上未找到菜单 DLL。\n你的杀毒软件可能已将其隔离 — YimMenu 经常被误报。请添加排除项，然后在下载页面重新下载。",
+        "DllMissing": "磁盘上未找到菜单 DLL。\n你的杀毒软件可能已将其隔离 — YimMenu 经常被误报。请仅为此文件添加排除项，然后在下载页面重新下载。",
         "NotADllTitle": "不是有效的 DLL",
         "NotADll": "所选文件不是有效的 Windows DLL。\n请选择正确的 YimMenu DLL，或使用 YMU 的内置下载功能获取正确的文件。",
         "BadArchTitle": "DLL 不兼容",
@@ -3545,6 +3585,10 @@
         "Warn": "BattlEye 处于活动状态。在其运行时注入可能会导致你的账号被封禁，并且通常会直接失败。\n\n这完全取决于你自己的决定并自担风险 — 强烈建议先在启动器中禁用 BattlEye。",
         "Proceed": "仍然注入",
         "Learn": "如何禁用"
+      },
+      "DllChanged": {
+        "Title": "DLL 已更改",
+        "Warn": "菜单 DLL 已不是 YMU 下载的文件。它可能已损坏，或被其他程序替换。\n\n如果不是你自己替换的，请重新下载。"
       }
     },
     "Settings": {
@@ -3792,7 +3836,7 @@
         "NewVersion": "新版本已準備好下載。",
         "CheckFailed": "檢查更新失敗",
         "SuccessTitle": "下載完成",
-        "SuccessMsg": "DLL 已成功下載並通過驗證！",
+        "SuccessMsg": "DLL 已下載，校驗和與 GitHub 上的一致。",
         "FailedTitle": "下載失敗",
         "FailedMsg": "驗證失敗，請檢查日誌。",
         "UpdateTitle": "{0} 更新",
@@ -3800,7 +3844,7 @@
       },
       "Help": {
         "Title": "DLL 與 FSL 說明",
-        "DllSteps": "1. 點擊 [下載]\n2. 等待下載完成\n3. 檔案位於 '%LOCALAPPDATA%/YMU/dll' 資料夾中\n\n如果檔案被刪除，請在防毒軟體中將其設為例外\n或暫時關閉防毒軟體。",
+        "DllSteps": "1. 點擊 [下載]\n2. 等待下載完成\n3. 檔案位於 '%LOCALAPPDATA%/YMU/dll' 資料夾中\n\n如果防毒軟體刪除了該檔案，請僅將此檔案設為例外。\n請保持防毒軟體開啟。",
         "FslSteps": "1. 下載 FSL（「風險提示」頁面中提供連結）\n2. 開啟你的 GTA V 安裝資料夾\n3. 將 WINMM.dll 放入該資料夾\n   （檔案名稱必須完全為 'WINMM.dll'）\n4. 在 Rockstar Games Launcher 中停用 BattlEye\n5. 完成！"
       },
       "Tooltip": {
@@ -3866,7 +3910,7 @@
         "ModuleNotFoundTitle": "注入失敗",
         "ModuleNotFound": "GTA V 無法載入 YimMenu DLL，它可能不完整或缺少相依元件。\n請在下載頁面重新下載。如果仍然失敗，請安裝最新的 Microsoft Visual C++ 可轉散發套件（x64）。",
         "DllMissingTitle": "找不到 DLL",
-        "DllMissing": "磁碟上找不到選單 DLL。\n你的防毒軟體可能已將其隔離 — YimMenu 經常被誤報。請新增例外項目，然後在下載頁面重新下載。",
+        "DllMissing": "磁碟上找不到選單 DLL。\n你的防毒軟體可能已將其隔離 — YimMenu 經常被誤報。請僅為此檔案新增例外項目，然後在下載頁面重新下載。",
         "NotADllTitle": "不是有效的 DLL",
         "NotADll": "所選檔案不是有效的 Windows DLL。\n請選擇正確的 YimMenu DLL，或使用 YMU 的內建下載功能取得正確的檔案。",
         "BadArchTitle": "DLL 不相容",
@@ -3883,6 +3927,10 @@
         "Warn": "BattlEye 處於活動狀態。在其執行時注入可能會導致你的帳號被封鎖，並且通常會直接失敗。\n\n這完全由你自己決定並自擔風險 — 強烈建議先在啟動器中停用 BattlEye。",
         "Proceed": "仍然注入",
         "Learn": "如何停用"
+      },
+      "DllChanged": {
+        "Title": "DLL 已變更",
+        "Warn": "選單 DLL 已不是 YMU 下載的檔案。它可能已損毀，或被其他程式取代。\n\n如果不是你自己取代的，請重新下載。"
       }
     },
     "Settings": {
@@ -4130,7 +4178,7 @@
         "NewVersion": "新版本已準備好下載。",
         "CheckFailed": "檢查更新失敗",
         "SuccessTitle": "下載完成",
-        "SuccessMsg": "DLL 已成功下載並通過驗證！",
+        "SuccessMsg": "DLL 已下載，總和檢查碼與 GitHub 上的一致。",
         "FailedTitle": "下載失敗",
         "FailedMsg": "驗證失敗，請檢查記錄檔。",
         "UpdateTitle": "{0} 更新",
@@ -4138,7 +4186,7 @@
       },
       "Help": {
         "Title": "DLL 與 FSL 說明",
-        "DllSteps": "1. 點選 [下載]\n2. 等待下載完成\n3. 檔案位於 '%LOCALAPPDATA%/YMU/dll' 資料夾中\n\n如果檔案被刪除，請在防毒軟體中將其設為例外\n或暫時關閉防毒軟體。",
+        "DllSteps": "1. 點選 [下載]\n2. 等待下載完成\n3. 檔案位於 '%LOCALAPPDATA%/YMU/dll' 資料夾中\n\n如果防毒軟體刪除了該檔案，請僅將此檔案設為例外。\n請保持防毒軟體開啟。",
         "FslSteps": "1. 下載 FSL（「風險提示」頁面中提供連結）\n2. 開啟你的 GTA V 安裝資料夾\n3. 將 WINMM.dll 放入該資料夾\n   （檔案名稱必須完全為 'WINMM.dll'）\n4. 在 Rockstar Games Launcher 中停用 BattlEye\n5. 完成！"
       },
       "Tooltip": {
@@ -4204,7 +4252,7 @@
         "ModuleNotFoundTitle": "注入失敗",
         "ModuleNotFound": "GTA V 無法載入 YimMenu DLL，它可能不完整或缺少相依元件。\n請在下載頁面重新下載。如果仍然失敗，請安裝最新的 Microsoft Visual C++ 可轉散發套件（x64）。",
         "DllMissingTitle": "找不到 DLL",
-        "DllMissing": "磁碟上找不到選單 DLL。\n你的防毒軟體可能已將其隔離 — YimMenu 經常被誤報。請新增排除項目，然後在下載頁面重新下載。",
+        "DllMissing": "磁碟上找不到選單 DLL。\n你的防毒軟體可能已將其隔離 — YimMenu 經常被誤報。請僅為此檔案新增排除項目，然後在下載頁面重新下載。",
         "NotADllTitle": "不是有效的 DLL",
         "NotADll": "所選檔案不是有效的 Windows DLL。\n請選擇正確的 YimMenu DLL，或使用 YMU 的內建下載功能取得正確的檔案。",
         "BadArchTitle": "DLL 不相容",
@@ -4221,6 +4269,10 @@
         "Warn": "BattlEye 處於運作狀態。在其執行時注入可能會導致你的帳號被封鎖，且通常會直接失敗。\n\n這完全由你自己決定並自負風險 — 強烈建議先在啟動器中停用 BattlEye。",
         "Proceed": "仍要注入",
         "Learn": "如何停用"
+      },
+      "DllChanged": {
+        "Title": "DLL 已變更",
+        "Warn": "選單 DLL 已不是 YMU 下載的檔案。它可能已損毀，或被其他程式取代。\n\n如果不是你自己取代的，請重新下載。"
       }
     },
     "Settings": {
@@ -4468,7 +4520,7 @@
         "NewVersion": "新しいバージョンのダウンロード準備ができました。",
         "CheckFailed": "更新の確認に失敗しました",
         "SuccessTitle": "ダウンロード完了",
-        "SuccessMsg": "DLLのダウンロードと検証が完了しました！",
+        "SuccessMsg": "DLLをダウンロードしました。チェックサムはGitHubのものと一致しています。",
         "FailedTitle": "ダウンロード失敗",
         "FailedMsg": "検証に失敗しました。ログを確認してください。",
         "UpdateTitle": "{0} アップデート",
@@ -4476,7 +4528,7 @@
       },
       "Help": {
         "Title": "DLL & FSL 情報",
-        "DllSteps": "1. [ダウンロード] をクリック\n2. ダウンロード完了まで待機\n3. ファイルは '%LOCALAPPDATA%/YMU/dll' フォルダにあります\n\nファイルが削除される場合は、アンチウイルスの除外設定に追加するか\n一時的に無効にしてください。",
+        "DllSteps": "1. [ダウンロード] をクリック\n2. ダウンロード完了まで待機\n3. ファイルは '%LOCALAPPDATA%/YMU/dll' フォルダにあります\n\nアンチウイルスがファイルを削除する場合は、このファイルだけを\n除外設定に追加してください。アンチウイルスは有効のままにしてください。",
         "FslSteps": "1. FSLをダウンロード（「リスク」ページにリンクあり）\n2. GTA Vのインストールフォルダを開く\n3. WINMM.dllをフォルダに入れる\n   （ファイル名は必ず 'WINMM.dll' である必要あり）\n4. BattlEyeをRockstar Games Launcherで無効にする\n5. 完了！"
       },
       "Tooltip": {
@@ -4542,7 +4594,7 @@
         "ModuleNotFoundTitle": "Injection Failed",
         "ModuleNotFound": "GTA V could not load the YimMenu DLL — it may be incomplete or missing a dependency.\nRe-download it on the Download page. If it keeps failing, install the latest Microsoft Visual C++ Redistributable (x64).",
         "DllMissingTitle": "DLL Not Found",
-        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exclusion, then re-download it on the Download page.",
+        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exception for this file only, then re-download it on the Download page.",
         "NotADllTitle": "Not a Valid DLL",
         "NotADll": "The selected file isn't a valid Windows DLL.\nPick the correct YimMenu DLL, or use YMU's built-in download to get the right one.",
         "BadArchTitle": "Incompatible DLL",
@@ -4559,6 +4611,10 @@
         "Warn": "BattlEye がアクティブです。実行中にインジェクトするとアカウントが停止される可能性があり、大半は失敗します。\n\nこれは完全にあなた自身の判断と自己責任で行われます。まずランチャーで BattlEye を無効にすることを強くお勧めします。",
         "Proceed": "それでもインジェクト",
         "Learn": "無効化の手順"
+      },
+      "DllChanged": {
+        "Title": "DLLが変更されています",
+        "Warn": "メニューDLLは、YMUがダウンロードしたファイルではなくなっています。破損しているか、別のプログラムによって置き換えられた可能性があります。\n\n自分で置き換えていない場合は、もう一度ダウンロードしてください。"
       }
     },
     "Settings": {
@@ -4806,7 +4862,7 @@
         "NewVersion": "새 버전을 다운로드할 준비가 되었습니다.",
         "CheckFailed": "업데이트 확인에 실패했습니다",
         "SuccessTitle": "다운로드 완료",
-        "SuccessMsg": "DLL 다운로드 및 검증에 성공했습니다!",
+        "SuccessMsg": "DLL을 다운로드했습니다. 체크섬이 GitHub의 값과 일치합니다.",
         "FailedTitle": "다운로드 실패",
         "FailedMsg": "검증에 실패했습니다. 로그를 확인해 주세요.",
         "UpdateTitle": "{0} 업데이트",
@@ -4814,7 +4870,7 @@
       },
       "Help": {
         "Title": "DLL 및 FSL 정보",
-        "DllSteps": "1. [다운로드]를 클릭하세요\n2. 다운로드가 끝날 때까지 기다리세요\n3. 파일은 '%LOCALAPPDATA%/YMU/dll' 폴더에 있습니다\n\n파일이 삭제되는 경우, 백신 프로그램에서\n예외 처리를 추가하거나 일시적으로 비활성화하세요.",
+        "DllSteps": "1. [다운로드]를 클릭하세요\n2. 다운로드가 끝날 때까지 기다리세요\n3. 파일은 '%LOCALAPPDATA%/YMU/dll' 폴더에 있습니다\n\n백신 프로그램이 파일을 삭제하는 경우, 이 파일에 대해서만\n예외를 추가하세요. 백신 프로그램은 켜 두세요.",
         "FslSteps": "1. FSL 다운로드 (위험 페이지에 링크 있음)\n2. GTA V 폴더 열기\n3. 해당 폴더에 WINMM.dll 넣기\n   (파일 이름은 정확히 'WINMM.dll'이어야 합니다)\n4. Rockstar Games Launcher에서 BattlEye 비활성화\n5. 완료!"
       },
       "Tooltip": {
@@ -4880,7 +4936,7 @@
         "ModuleNotFoundTitle": "Injection Failed",
         "ModuleNotFound": "GTA V could not load the YimMenu DLL — it may be incomplete or missing a dependency.\nRe-download it on the Download page. If it keeps failing, install the latest Microsoft Visual C++ Redistributable (x64).",
         "DllMissingTitle": "DLL Not Found",
-        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exclusion, then re-download it on the Download page.",
+        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exception for this file only, then re-download it on the Download page.",
         "NotADllTitle": "Not a Valid DLL",
         "NotADll": "The selected file isn't a valid Windows DLL.\nPick the correct YimMenu DLL, or use YMU's built-in download to get the right one.",
         "BadArchTitle": "Incompatible DLL",
@@ -4897,6 +4953,10 @@
         "Warn": "BattlEye가 활성화되어 있습니다. 실행 중 인젝트하면 계정이 정지될 수 있으며 대부분 실패합니다.\n\n이는 전적으로 귀하의 결정이며 본인의 책임입니다 — 먼저 런처에서 BattlEye를 비활성화하는 것을 강력히 권장합니다.",
         "Proceed": "그래도 인젝트",
         "Learn": "비활성화 방법"
+      },
+      "DllChanged": {
+        "Title": "DLL이 변경됨",
+        "Warn": "메뉴 DLL이 더 이상 YMU가 다운로드한 파일이 아닙니다. 손상되었거나 다른 프로그램이 교체했을 수 있습니다.\n\n직접 교체하지 않았다면 다시 다운로드하세요."
       }
     },
     "Settings": {
@@ -5144,7 +5204,7 @@
         "NewVersion": "إصدار جديد جاهز للتحميل.",
         "CheckFailed": "فشل التحقق من التحديثات",
         "SuccessTitle": "اكتمل التحميل",
-        "SuccessMsg": "تم تحميل ملف الـ DLL والتحقق منه بنجاح!",
+        "SuccessMsg": "تم تحميل ملف الـ DLL. المجموع الاختباري مطابق للموجود على GitHub.",
         "FailedTitle": "فشل التحميل",
         "FailedMsg": "فشل التحقق من الملف. يرجى مراجعة السجلات.",
         "UpdateTitle": "تحديث {0}",
@@ -5152,7 +5212,7 @@
       },
       "Help": {
         "Title": "معلومات DLL و FSL",
-        "DllSteps": "1. اضغط على [تحميل]\n2. انتظر حتى يكتمل التحميل\n3. ستجد الملف في المجلد '%LOCALAPPDATA%/YMU/dll'\n\nإذا تم حذف الملف، أضف استثناءً\nفي برنامج مكافحة الفيروسات أو قم بتعطيله مؤقتًا.",
+        "DllSteps": "1. اضغط على [تحميل]\n2. انتظر حتى يكتمل التحميل\n3. ستجد الملف في المجلد '%LOCALAPPDATA%/YMU/dll'\n\nإذا حذف برنامج مكافحة الفيروسات الملف، فأضف استثناءً\nلهذا الملف فقط. أبقِ برنامج مكافحة الفيروسات مفعّلًا.",
         "FslSteps": "1. حمّل FSL (الرابط موجود في تبويب المخاطر)\n2. افتح مجلد تثبيت لعبة GTA V\n3. ضع ملف WINMM.dll داخل المجلد\n   (يجب أن يكون اسم الملف 'WINMM.dll' بالضبط)\n4. عطّل BattlEye في Rockstar Games Launcher\n5. تم!"
       },
       "Tooltip": {
@@ -5218,7 +5278,7 @@
         "ModuleNotFoundTitle": "Injection Failed",
         "ModuleNotFound": "GTA V could not load the YimMenu DLL — it may be incomplete or missing a dependency.\nRe-download it on the Download page. If it keeps failing, install the latest Microsoft Visual C++ Redistributable (x64).",
         "DllMissingTitle": "DLL Not Found",
-        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exclusion, then re-download it on the Download page.",
+        "DllMissing": "The menu DLL wasn't found on disk.\nYour antivirus may have quarantined it — YimMenu is often flagged. Add an exception for this file only, then re-download it on the Download page.",
         "NotADllTitle": "Not a Valid DLL",
         "NotADll": "The selected file isn't a valid Windows DLL.\nPick the correct YimMenu DLL, or use YMU's built-in download to get the right one.",
         "BadArchTitle": "Incompatible DLL",
@@ -5235,6 +5295,10 @@
         "Warn": "نظام الحماية BattlEye نشط حاليًا. الحقن أثناء تشغيله قد يؤدي لحظر حسابك وغالبًا ما يفشل تمامًا.\n\nالمتابعة على مسؤوليتك الشخصية بالكامل — نوصي بشدة بتعطيل BattlEye في المشغل أولاً.",
         "Proceed": "حقن على أي حال",
         "Learn": "طريقة التعطيل"
+      },
+      "DllChanged": {
+        "Title": "تم تغيير ملف DLL",
+        "Warn": "لم يعد ملف DLL الخاص بالقائمة هو الملف الذي نزّله YMU. ربما تعرّض للتلف أو استبدله برنامج آخر.\n\nإذا لم تستبدله بنفسك، فأعد تنزيله."
       }
     },
     "Settings": {

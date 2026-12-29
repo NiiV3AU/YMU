@@ -4,15 +4,12 @@ import ctypes
 import logging
 import os
 import re
-import shutil
 import subprocess
 import sys
-import tempfile
 import threading
 import uuid
 from collections.abc import Callable, Sequence
 from ctypes import wintypes
-from dataclasses import dataclass
 
 from core.paths import is_compiled, strip_nuitka_env
 from core.win32.api import (
@@ -29,18 +26,11 @@ logger = logging.getLogger(__name__)
 
 _commandline_lock = threading.RLock()
 
-ELEVATED_WRITE_FLAG = "--elevated-commandline-write"
-ELEVATED_DELETE_FLAG = "--elevated-commandline-delete"
+ELEVATED_ENABLE_FLAG = "--elevated-nobattleye-enable"
+ELEVATED_DISABLE_FLAG = "--elevated-nobattleye-disable"
+_ELEVATED_FLAGS = {ELEVATED_ENABLE_FLAG: True, ELEVATED_DISABLE_FLAG: False}
 _COMMANDLINE_FILENAME = "commandline.txt"
-_MAX_ELEVATED_SOURCE_BYTES = 1024 * 1024
-
-
-@dataclass(frozen=True, slots=True)
-class _ElevationTask:
-    path: str
-    content: str | None
-    encoding: str = "utf-8"
-
+_MAX_COMMANDLINE_BYTES = 1024 * 1024
 
 _NOBATTLEYE_RE = re.compile(r"(?i)(?:^|\s)-nobattleye(?:\s|$)")
 
@@ -132,104 +122,30 @@ def _validate_elevated_target(target: str) -> str | None:
     return abs_target
 
 
-def _parse_elevated_cli_args(
-    args: Sequence[str], *, require_source: bool
-) -> tuple[str, str | None] | None:
-    """Parse strict `--target` and optional `--source` CLI flags without stderr output."""
-    target: str | None = None
-    source: str | None = None
-    idx = 0
-    while idx < len(args):
-        flag = args[idx]
-        if idx + 1 >= len(args):
-            return None
-        value = args[idx + 1]
-        if not value or "\x00" in value:
-            return None
-        if flag == "--target" and target is None:
-            target = value
-        elif flag == "--source" and require_source and source is None:
-            source = value
-        else:
-            return None
-        idx += 2
+def _execute_elevated_nobattleye_cli(target: str, *, enable: bool) -> int:
+    """Toggle -nobattleye in commandline.txt inside an elevated child.
 
-    if target is None or (require_source and source is None):
-        return None
-    return (target, source)
-
-
-def _execute_elevated_write_cli(source: str, target: str) -> int:
-    """Copy validated source temp file into commandline.txt inside an elevated child."""
-    target_path = _validate_elevated_target(target)
-    if target_path is None:
-        return 2
-
-    source_path = os.path.abspath(source)
-    if (
-        os.path.islink(source_path)
-        or not os.path.isfile(source_path)
-        or os.path.getsize(source_path) > _MAX_ELEVATED_SOURCE_BYTES
-    ):
-        return 2
-
-    tmp_dst: str | None = None
-    try:
-        target_dir = os.path.dirname(target_path)
-        with (
-            open(source_path, "rb") as src_f,
-            tempfile.NamedTemporaryFile(
-                mode="wb",
-                dir=target_dir,
-                prefix=f".{_COMMANDLINE_FILENAME}.",
-                suffix=".ymu.tmp",
-                delete=False,
-            ) as dst_f,
-        ):
-            tmp_dst = dst_f.name
-            shutil.copyfileobj(src_f, dst_f)
-            dst_f.flush()
-            os.fsync(dst_f.fileno())
-        os.replace(tmp_dst, target_path)
-        tmp_dst = None
-        return 0
-    except OSError:
-        return 1
-    finally:
-        if tmp_dst is not None:
-            _cleanup_temp_file(tmp_dst)
-
-
-def _execute_elevated_delete_cli(target: str) -> int:
-    """Delete commandline.txt inside an elevated child."""
-    target_path = _validate_elevated_target(target)
-    if target_path is None:
+    The child derives the new content itself, so an unelevated program can never
+    supply text that ends up in a protected directory.
+    """
+    path = _validate_elevated_target(target)
+    if path is None:
         return 2
     try:
-        os.remove(target_path)
-        return 0
-    except FileNotFoundError:
-        return 0
+        if os.path.isfile(path) and os.path.getsize(path) > _MAX_COMMANDLINE_BYTES:
+            return 2
+        return 0 if _apply_nobattleye(path, enable=enable) else 1
     except OSError:
         return 1
 
 
 def run_elevated_commandline_cli(argv: Sequence[str]) -> int | None:
     """Execute elevated commandline.txt subcommand if requested; otherwise return None."""
-    if not argv:
+    if not argv or argv[0] not in _ELEVATED_FLAGS:
         return None
-    cmd = argv[0]
-    if cmd == ELEVATED_WRITE_FLAG:
-        parsed = _parse_elevated_cli_args(argv[1:], require_source=True)
-        if parsed is None or parsed[1] is None:
-            return 2
-        return _execute_elevated_write_cli(parsed[1], parsed[0])
-    if cmd == ELEVATED_DELETE_FLAG:
-        parsed = _parse_elevated_cli_args(argv[1:], require_source=False)
-        if parsed is None:
-            return 2
-        return _execute_elevated_delete_cli(parsed[0])
-    return None
+    if len(argv) != 3 or argv[1] != "--target":
+        return 2
+    return _execute_elevated_nobattleye_cli(argv[2], enable=_ELEVATED_FLAGS[argv[0]])
 
 
 def _resolve_self_elevation_launch(cli_args: Sequence[str]) -> tuple[str, str]:
@@ -299,47 +215,19 @@ def _run_elevated_self_command(
         return True
 
 
-def _elevated_write_file(path: str, content: str, encoding: str) -> bool:
-    """Writes content to commandline.txt via an elevated YMU child process (triggers Windows UAC)."""
-    temp_fd, temp_path = tempfile.mkstemp(prefix="ymu_cmd_", suffix=".txt")
+def _elevated_set_nobattleye(path: str, enable: bool) -> bool:
+    """Toggles -nobattleye via an elevated YMU child process (triggers Windows UAC)."""
+    flag = ELEVATED_ENABLE_FLAG if enable else ELEVATED_DISABLE_FLAG
     try:
-        with os.fdopen(
-            temp_fd, "w", encoding=encoding, errors="surrogateescape", newline=""
-        ) as f:
-            f.write(content)
-            f.flush()
-            os.fsync(f.fileno())
-
         if not _run_elevated_self_command(
-            [ELEVATED_WRITE_FLAG, "--source", temp_path, "--target", path],
-            action_desc="write",
+            [flag, "--target", path],
+            action_desc="update",
             path=path,
         ):
             return False
-        return os.path.isfile(path)
+        return is_nobattleye_enabled(os.path.dirname(path)) is enable
     except OSError as e:
-        logger.error(f"Error during elevated write: {e}")
-        return False
-    finally:
-        if os.path.isfile(temp_path):
-            try:
-                os.remove(temp_path)
-            except OSError:
-                pass
-
-
-def _elevated_delete_file(path: str) -> bool:
-    """Deletes commandline.txt via an elevated YMU child process (triggers Windows UAC)."""
-    try:
-        if not _run_elevated_self_command(
-            [ELEVATED_DELETE_FLAG, "--target", path],
-            action_desc="delete",
-            path=path,
-        ):
-            return False
-        return not os.path.isfile(path)
-    except OSError as e:
-        logger.error(f"Error during elevated delete: {e}")
+        logger.error(f"Error during elevated update: {e}")
         return False
 
 
@@ -370,13 +258,10 @@ def _write_temp_and_replace(path: str, content: str, encoding: str) -> None:
         raise
 
 
-def _apply_nobattleye_direct(
-    path: str, *, enable: bool
-) -> tuple[bool, _ElevationTask | None]:
-    """Attempt in-process commandline.txt update under lock.
+def _apply_nobattleye(path: str, *, enable: bool) -> bool:
+    """Update commandline.txt in this process.
 
-    Returns `(done_result, None)` when resolved directly, or
-    `(False, _ElevationTask)` when PermissionError requires UAC outside the lock.
+    Raises PermissionError when writing requires administrator rights.
     """
     file_exists = os.path.isfile(path)
     existing = ""
@@ -386,71 +271,51 @@ def _apply_nobattleye_direct(
             enc, existing = _read_commandline_once(path)
         except OSError as e:
             logger.error(f"Could not read commandline.txt: {e}")
-            return (False, None)
+            return False
 
     write_enc = enc if enc in ("utf-16", "utf-16-be") else "utf-8"
 
-    if enable:
-        if file_exists and _NOBATTLEYE_RE.search(existing):
-            return (True, None)
-
-        newline = "\r\n" if "\r\n" in existing else "\n"
-        new_content = existing
-        if new_content and not new_content.endswith(("\r\n", "\n")):
-            new_content += newline
-        new_content += f"-nobattleye{newline}"
-        payload = _format_commandline_for_write(new_content, write_enc)
-
-        try:
-            _write_temp_and_replace(path, payload, write_enc)
-            logger.info(f"Added -nobattleye to {path}")
-            return (True, None)
-        except PermissionError:
-            return (
-                False,
-                _ElevationTask(path=path, content=payload, encoding=write_enc),
-            )
-        except (OSError, UnicodeError) as e:
-            logger.error(f"Could not write to commandline.txt: {e}")
-            return (False, None)
-
-    if not file_exists:
-        return (True, None)
-
-    cleaned_content = _remove_nobattleye_token(existing)
-    payload = (
-        _format_commandline_for_write(cleaned_content, write_enc)
-        if cleaned_content
-        else ""
-    )
     try:
-        if payload:
-            _write_temp_and_replace(path, payload, write_enc)
+        if enable:
+            if _NOBATTLEYE_RE.search(existing):
+                return True
+            newline = "\r\n" if "\r\n" in existing else "\n"
+            new_content = existing
+            if new_content and not new_content.endswith(("\r\n", "\n")):
+                new_content += newline
+            new_content += f"-nobattleye{newline}"
+            _write_temp_and_replace(
+                path, _format_commandline_for_write(new_content, write_enc), write_enc
+            )
+            logger.info(f"Added -nobattleye to {path}")
+            return True
+
+        if not file_exists:
+            return True
+        cleaned_content = _remove_nobattleye_token(existing)
+        if cleaned_content:
+            _write_temp_and_replace(
+                path,
+                _format_commandline_for_write(cleaned_content, write_enc),
+                write_enc,
+            )
             logger.info(f"Removed -nobattleye from {path}")
         else:
             os.remove(path)
             logger.info(f"Removed empty commandline.txt at {path}")
-        return (True, None)
+        return True
     except PermissionError:
-        return (
-            False,
-            _ElevationTask(
-                path=path,
-                content=payload or None,
-                encoding=write_enc,
-            ),
-        )
+        raise
     except (OSError, UnicodeError) as e:
-        logger.error(f"Could not update/delete commandline.txt: {e}")
-        return (False, None)
+        logger.error(f"Could not update commandline.txt: {e}")
+        return False
 
 
 def set_nobattleye_enabled(
     gta_dir: str,
     enable: bool,
     *,
-    elevated_write_func: Callable[[str, str, str], bool] | None = None,
-    elevated_delete_func: Callable[[str], bool] | None = None,
+    elevated_func: Callable[[str, bool], bool] | None = None,
 ) -> bool:
     """Adds or removes -nobattleye in commandline.txt inside gta_dir.
 
@@ -462,34 +327,17 @@ def set_nobattleye_enabled(
         return False
     path = os.path.join(gta_dir, _COMMANDLINE_FILENAME)
 
-    do_elevated_write = (
-        elevated_write_func if elevated_write_func is not None else _elevated_write_file
+    try:
+        with _commandline_lock:
+            return _apply_nobattleye(path, enable=enable)
+    except PermissionError:
+        logger.info(f"Permission denied for {path}; requesting UAC elevation...")
+
+    run_elevated = (
+        elevated_func if elevated_func is not None else _elevated_set_nobattleye
     )
-    do_elevated_delete = (
-        elevated_delete_func
-        if elevated_delete_func is not None
-        else _elevated_delete_file
-    )
-
-    with _commandline_lock:
-        direct_ok, elevation_task = _apply_nobattleye_direct(path, enable=enable)
-
-    if elevation_task is None:
-        return direct_ok
-
-    action = "writing" if enable else "modifying"
-    logger.info(f"Permission denied {action} {path}; requesting UAC elevation...")
-    if elevation_task.content is not None:
-        if do_elevated_write(
-            elevation_task.path, elevation_task.content, elevation_task.encoding
-        ):
-            verb = "Added -nobattleye to" if enable else "Removed -nobattleye from"
-            logger.info(f"{verb} {path} via elevated prompt")
-            return True
-    elif do_elevated_delete(elevation_task.path):
-        logger.info(f"Deleted empty commandline.txt at {path} via elevated prompt")
+    if run_elevated(path, enable):
+        logger.info(f"Updated {path} via elevated prompt")
         return True
-
-    fail_verb = "write to" if enable else "modify/delete"
-    logger.error(f"Could not {fail_verb} commandline.txt (elevation failed or denied)")
+    logger.error("Could not update commandline.txt (elevation failed or denied)")
     return False

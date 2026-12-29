@@ -13,6 +13,22 @@ USER_AGENT = f"YMU/{LOCAL_VERSION} (+{APP_URL})"
 WINDOW_TITLE = "YimMenuUpdater | NV3"
 
 
+def is_compiled() -> bool:
+    """Detects whether YMU is running as a compiled standalone executable (Nuitka or frozen bundle)."""
+    import builtins
+
+    return bool(
+        "__compiled__" in globals()
+        or hasattr(builtins, "__compiled__")
+        or getattr(sys, "frozen", False)
+    )
+
+
+def _dev_override(variable: str) -> str | None:
+    """Return a development/test path override; release builds ignore it."""
+    return None if is_compiled() else os.getenv(variable)
+
+
 def _resolve_base_dirs() -> tuple[str, str]:
     home = Path.home()
     appdata = os.getenv("APPDATA")
@@ -33,8 +49,8 @@ def _resolve_base_dirs() -> tuple[str, str]:
 APPDATA_PATH, LOCALAPPDATA_PATH = _resolve_base_dirs()
 
 # --- YMU Application Directories and Files ---
-YMU_APPDATA_DIR = os.getenv("YMU_APPDATA_DIR") or os.path.join(APPDATA_PATH, "YMU")
-YMU_LOCAL_DIR = os.getenv("YMU_LOCAL_DIR") or os.path.join(LOCALAPPDATA_PATH, "YMU")
+YMU_APPDATA_DIR = _dev_override("YMU_APPDATA_DIR") or os.path.join(APPDATA_PATH, "YMU")
+YMU_LOCAL_DIR = _dev_override("YMU_LOCAL_DIR") or os.path.join(LOCALAPPDATA_PATH, "YMU")
 YMU_DLL_DIR = os.path.join(YMU_LOCAL_DIR, "dll")
 YMU_LANG_DIR = os.path.join(YMU_APPDATA_DIR, "lang")
 YMU_LOG_FILE_PATH = os.path.join(YMU_APPDATA_DIR, "ymu.log")
@@ -51,12 +67,31 @@ def ensure_runtime_directories() -> None:
             logger.error("Failed to create directory '%s': %s", path, e)
 
 
+def _has_link_below(root: str, path: str) -> bool:
+    """True if a symlink or junction lies on the way from `root` down to `path`.
+
+    `root` itself may be redirected, e.g. for a relocated user profile.
+    """
+    current = root
+    for part in os.path.relpath(path, root).split(os.sep):
+        current = os.path.join(current, part)
+        if os.path.islink(current) or os.path.isjunction(current):
+            return True
+    return False
+
+
 def migrate_legacy_dll_dir() -> None:
     """Migrates legacy DLLs from %APPDATA%/YMU/dll to %LOCALAPPDATA%/YMU/dll."""
     import shutil
 
     legacy_dir = os.path.join(YMU_APPDATA_DIR, "dll")
     if not os.path.isdir(legacy_dir):
+        return
+
+    if _has_link_below(os.path.dirname(YMU_APPDATA_DIR), legacy_dir) or _has_link_below(
+        os.path.dirname(YMU_LOCAL_DIR), YMU_DLL_DIR
+    ):
+        logger.warning("Skipping legacy DLL migration: a directory is redirected.")
         return
 
     logger.info("Migrating legacy DLL directory: %s -> %s", legacy_dir, YMU_DLL_DIR)
@@ -96,17 +131,6 @@ def migrate_legacy_dll_dir() -> None:
         logger.warning("Error during legacy DLL migration: %s", e)
 
 
-def is_compiled() -> bool:
-    """Detects whether YMU is running as a compiled standalone executable (Nuitka or frozen bundle)."""
-    import builtins
-
-    return bool(
-        "__compiled__" in globals()
-        or hasattr(builtins, "__compiled__")
-        or getattr(sys, "frozen", False)
-    )
-
-
 def strip_nuitka_env(env: dict[str, str] | None = None) -> dict[str, str]:
     """Removes Nuitka onefile environment variables so child processes bootstrap cleanly.
 
@@ -124,6 +148,34 @@ def strip_nuitka_env(env: dict[str, str] | None = None) -> dict[str, str]:
     return removed
 
 
+_ALLOWED_QT_ENV = frozenset(
+    {
+        "QT_AUTO_SCREEN_SCALE_FACTOR",
+        "QT_ENABLE_HIGHDPI_SCALING",
+        "QT_FONT_DPI",
+        "QT_SCALE_FACTOR",
+        "QT_SCALE_FACTOR_ROUNDING_POLICY",
+        "QT_SCREEN_SCALE_FACTORS",
+        "QT_USE_PHYSICAL_DPI",
+    }
+)
+
+
+def strip_qt_env() -> None:
+    """Drops Qt variables except display scaling in release builds.
+
+    Qt loads plugins from directories named in its environment, so a persistent
+    user variable could otherwise place foreign code into an elevated YMU.
+    Must run before PySide6 is imported.
+    """
+    if not is_compiled():
+        return
+    for key in list(os.environ):
+        name = key.upper()
+        if name.startswith(("QT_", "QML")) and name not in _ALLOWED_QT_ENV:
+            del os.environ[key]
+
+
 def cleanup_old_runtime_dirs() -> None:
     """Removes old Nuitka onefile runtime cache directories.
 
@@ -136,10 +188,13 @@ def cleanup_old_runtime_dirs() -> None:
     import re
     import shutil
 
-    candidates = [
-        os.path.join(YMU_LOCAL_DIR, "YMU"),
-        os.path.join(LOCALAPPDATA_PATH, "Nuitka", "Nuitka", "Cache", "YMU", "YMU"),
-    ]
+    candidates = (
+        (os.path.dirname(YMU_LOCAL_DIR), os.path.join(YMU_LOCAL_DIR, "YMU")),
+        (
+            LOCALAPPDATA_PATH,
+            os.path.join(LOCALAPPDATA_PATH, "Nuitka", "Nuitka", "Cache", "YMU", "YMU"),
+        ),
+    )
 
     current_version = LOCAL_VERSION.removeprefix("v")
     protected_names = {
@@ -154,8 +209,11 @@ def cleanup_old_runtime_dirs() -> None:
         os.path.normcase(os.path.abspath(sys.executable)) if sys.executable else ""
     )
 
-    for base_dir in candidates:
+    for root, base_dir in candidates:
         if not os.path.isdir(base_dir):
+            continue
+        if _has_link_below(root, base_dir):
+            logger.warning("Skipping redirected runtime cache: %s", base_dir)
             continue
 
         try:

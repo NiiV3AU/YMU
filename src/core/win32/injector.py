@@ -14,6 +14,7 @@ from core.win32.api import (
     ERROR_ACCESS_DENIED,
     LIST_MODULES_ALL,
     PROCESS_QUERY_INFORMATION,
+    PROCESS_QUERY_LIMITED_INFORMATION,
     PROCESS_VM_READ,
     REMOTE_THREAD_WAIT_MS,
     get_last_win32_error,
@@ -22,7 +23,7 @@ from core.win32.api import (
     win32_error_message,
 )
 from core.win32.handles import WinHandle
-from core.win32.process import pid_exists
+from core.win32.process import pid_exists, query_image_path
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,7 @@ IMAGE_FILE_MACHINE_AMD64 = 0x8664
 
 class InjectionFailureReason(StrEnum):
     DLL_MISSING = "dll_missing"
+    DLL_CHANGED = "dll_changed"
     NOT_A_DLL = "not_a_dll"
     BAD_ARCHITECTURE = "bad_architecture"
     PROCESS_GONE = "process_gone"
@@ -299,10 +301,31 @@ def is_dll_loaded_in_process(
     return False
 
 
+def _open_verified_target(pid: int, expected_executables: tuple[str, ...]) -> WinHandle:
+    """Pin the target process and confirm its executable name.
+
+    Windows cannot reuse the PID while the returned handle is open. The handle
+    is empty when Windows denies the query; injection then proceeds unverified.
+    """
+    target = WinHandle(
+        kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+    )
+    if target.handle is None:
+        logger.debug("Could not open PID %s to verify its executable.", pid)
+        return target
+    image_path = query_image_path(target.handle)
+    if image_path and os.path.basename(image_path).lower() not in expected_executables:
+        target.close()
+        logger.error("PID %s no longer belongs to the game: %s", pid, image_path)
+        raise InjectionError("process_gone", f"PID {pid} is {image_path}")
+    return target
+
+
 def inject_dll(
     pid: int,
     dll_path: str,
     *,
+    expected_executables: tuple[str, ...] = (),
     cancel_event: threading.Event | None = None,
     native_inject_func: Callable[[int, str], None] | None = None,
     verify_func: Callable[..., bool | None] | None = None,
@@ -316,6 +339,7 @@ def inject_dll(
 
     :param pid: The Process ID of the target process.
     :param dll_path: The absolute path to the DLL file.
+    :param expected_executables: Lower-case executable names the PID must belong to.
     :return: True on success. Known failures raise InjectionError (or
         PermissionError for access-denied) carrying a stable `reason` the UI
         turns into actionable guidance.
@@ -366,6 +390,11 @@ def inject_dll(
         logger.error(f"Target process (PID {pid}) is gone. Cannot inject.")
         raise InjectionError("process_gone", f"PID {pid}")
 
+    target = (
+        _open_verified_target(pid, expected_executables)
+        if expected_executables
+        else WinHandle(None)
+    )
     try:
         logger.info(f"Attempting to inject '{dll_path}' into PID {pid}...")
         try:
@@ -414,3 +443,5 @@ def inject_dll(
     except Exception:
         logger.exception("An unexpected exception occurred during injection")
         raise
+    finally:
+        target.close()

@@ -1,7 +1,6 @@
 # path_line_edit.py - Specialized path line edit with single-click focus and streamlined context menu.
 import logging
 import os
-import subprocess
 import sys
 
 from PySide6.QtCore import QSize, Qt, QUrl, Slot
@@ -17,6 +16,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QLineEdit, QMenu, QWidget
 
 from core.paths import icon
+from core.win32.process import reveal_in_explorer
 from ui.styles.tokens import get_theme_palette
 from ui.utils import create_colored_pixmap
 
@@ -154,7 +154,7 @@ class PathLineEdit(QLineEdit):
         abs_path = os.path.abspath(clean_path)
         if os.path.isfile(abs_path) and sys.platform == "win32":
             try:
-                subprocess.Popen(["explorer", "/select,", abs_path])
+                reveal_in_explorer(abs_path)
                 return
             except OSError as e:
                 logger.warning("Could not select file in explorer: %s", e)

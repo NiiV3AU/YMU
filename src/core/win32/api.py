@@ -120,6 +120,9 @@ kernel32.QueryFullProcessImageNameW.argtypes = [
 ]
 kernel32.QueryFullProcessImageNameW.restype = wintypes.BOOL
 
+kernel32.GetSystemWindowsDirectoryW.argtypes = [wintypes.LPWSTR, wintypes.UINT]
+kernel32.GetSystemWindowsDirectoryW.restype = wintypes.UINT
+
 kernel32.CreateMutexW.argtypes = [
     ctypes.c_void_p,
     wintypes.BOOL,

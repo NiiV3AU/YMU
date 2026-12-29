@@ -162,17 +162,25 @@ class DownloadPage(QWidget):
             self.trigger_update_check()
 
     def showEvent(self, event: QShowEvent) -> None:
-        """Refresh update status if the local DLL was deleted or quarantined while away."""
+        """Refresh update status if the local DLL was deleted or altered while away."""
         super().showEvent(event)
         mode = self.get_mode()
         if mode.key in self._active_downloads:
             return
         dll_path = os.path.join(YMU_DLL_DIR, mode.dll_name)
-        if not self.download_button.isEnabled() and not os.path.isfile(dll_path):
+        if not self.download_button.isEnabled() and not self._is_dll_current(dll_path):
             logger.info(
-                f"DownloadPage shown: local DLL '{dll_path}' missing; re-checking."
+                f"DownloadPage shown: local DLL '{dll_path}' missing or altered; re-checking."
             )
             self.trigger_update_check()
+
+    def _is_dll_current(self, dll_path: str) -> bool:
+        if not os.path.isfile(dll_path):
+            return False
+        release = self.latest_release_data
+        if release is None or not release.checksum:
+            return True
+        return release_service.get_local_sha256(dll_path) == release.checksum
 
     @Slot(object)
     def on_mode_changed(self, mode: MenuMode):
@@ -222,7 +230,9 @@ class DownloadPage(QWidget):
             self.loc_manager.tr("Download.Btn.Checking", "Checking...")
         )
 
-        provider = release_service.GitHubAPIProvider(repository=mode.repo)
+        provider = release_service.GitHubAPIProvider(
+            repository=mode.repo, asset_name=mode.dll_name
+        )
         local_dll_path = os.path.join(YMU_DLL_DIR, mode.dll_name)
         prev_seq = self._check_seq.get(mode_key, 0)
         seq = prev_seq + 1
@@ -271,8 +281,8 @@ class DownloadPage(QWidget):
             "1. Click on [Download]\n"
             "2. Wait for the download to finish\n"
             "3. The file is in the '%LOCALAPPDATA%/YMU/dll' folder\n\n"
-            "If the file gets deleted, add an exception\n"
-            "in your antivirus or disable it temporarily."
+            "If your antivirus removes the file, add an exception\n"
+            "for this file only. Keep your antivirus enabled."
         )
         dll_info_text = self.loc_manager.tr("Download.Help.DllSteps", dll_info_default)
 
@@ -643,7 +653,7 @@ class DownloadPage(QWidget):
             msg_text = (
                 self.loc_manager.tr(
                     "Download.Notify.SuccessMsg",
-                    "DLL successfully downloaded and verified!",
+                    "DLL downloaded. Its checksum matches the one on GitHub.",
                 )
                 if is_verified
                 else self.loc_manager.tr(

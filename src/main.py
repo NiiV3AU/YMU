@@ -4,9 +4,15 @@ import logging
 import os
 import platform
 import sys
-import time
 from logging.handlers import RotatingFileHandler
 from typing import Any
+
+
+def _strip_qt_env() -> None:
+    """Removes plugin-loading Qt variables before importing Qt."""
+    from core.paths import strip_qt_env
+
+    strip_qt_env()
 
 
 def _maybe_run_elevated_cli() -> None:
@@ -20,6 +26,7 @@ def _maybe_run_elevated_cli() -> None:
 
 if __name__ == "__main__":
     _maybe_run_elevated_cli()
+    _strip_qt_env()
 
 from PySide6.QtCore import QAbstractNativeEventFilter, Qt, QTimer
 from PySide6.QtGui import QFontDatabase
@@ -151,9 +158,9 @@ def cleanup_updater():
 
 
 def cleanup_legacy_ymu_dir():
-    """Safely cleans up or backs up the legacy './ymu' directory left by older versions.
-    Requires an ownership sentinel (.ymu-marker) before recursive removal;
-    otherwise renames to ymu.bak-<timestamp> to prevent accidental data loss.
+    """Removes the legacy './ymu' directory left by older versions.
+    Requires an ownership sentinel (.ymu-marker); any other folder of that name
+    belongs to the user and stays untouched.
     Never executes in dev mode (uncompiled)."""
     if not is_compiled():
         return
@@ -168,12 +175,6 @@ def cleanup_legacy_ymu_dir():
 
                 shutil.rmtree(old_ymu_path)
                 logger.info("Legacy folder with ownership marker successfully removed.")
-            else:
-                bak_path = f"{old_ymu_path}.bak-{int(time.time())}"
-                os.rename(old_ymu_path, bak_path)
-                logger.warning(
-                    f"Legacy './ymu' folder found without marker; renamed to {os.path.basename(bak_path)} to prevent data loss."
-                )
     except OSError as e:
         logger.error(f"Failed to clean up legacy './ymu' folder: {e}")
 
