@@ -225,7 +225,7 @@ def format_plain_license(raw_text: str, text_color: str, is_dark: bool) -> str:
 
     content_html = "".join(body_parts)
     return (
-        f'<html><body style="background-color:{pal.bg_viewer}; font-family:{FONT_FAMILY_MONO}; font-size:12px; '
+        f'<html><body style="background-color:{pal.bg_panel}; font-family:{FONT_FAMILY_MONO}; font-size:12px; '
         f'line-height:140%; color:{text_color}; margin:0; padding:0;">'
         f"{content_html}</body></html>"
     )
@@ -351,7 +351,7 @@ class LicenseViewerDialog(QDialog):
         self.text_browser.setLayoutDirection(Qt.LayoutDirection.LeftToRight)
 
         # Explicit palette prevents native Windows 11 base color from showing through
-        bg_qcolor = QColor(pal_tokens.bg_viewer)
+        bg_qcolor = QColor(pal_tokens.bg_panel)
         text_qcolor = QColor(pal_tokens.text_primary)
         accent_qcolor = QColor(pal_tokens.accent_focus)
         link_qcolor = QColor(pal_tokens.accent_link)
@@ -371,7 +371,7 @@ class LicenseViewerDialog(QDialog):
         if is_md:
             h3_color = pal_tokens.text_primary if is_dark else pal_tokens.text_md_body
             md_css = (
-                f"body {{ background-color: {pal_tokens.bg_viewer}; color: {pal_tokens.text_md_body}; font-family: {font_family}; }} "
+                f"body {{ background-color: {pal_tokens.bg_panel}; color: {pal_tokens.text_md_body}; font-family: {font_family}; }} "
                 f"h1 {{ font-size: 18px; font-weight: 700; color: {pal_tokens.text_md_heading}; margin-top: 0; margin-bottom: 12px; }} "
                 f"h2 {{ font-size: 15px; font-weight: 700; color: {pal_tokens.text_md_heading}; margin-top: 16px; margin-bottom: 8px; }} "
                 f"h3 {{ font-size: 13px; font-weight: 600; color: {h3_color}; margin-top: 12px; margin-bottom: 6px; }} "

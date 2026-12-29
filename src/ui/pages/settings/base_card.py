@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QFrame
 
 from core import settings as settings_manager
 from ui.app_bus import get_app_bus
+from ui.utils import refresh_dynamic_property
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -55,11 +56,7 @@ class SettingsCard(QFrame):
 
     @staticmethod
     def _refresh_dynamic_property(widget: QWidget, prop_name: str, value: str) -> None:
-        """Updates a dynamic QSS property and re-polishes the widget style once."""
-        widget.setProperty(prop_name, value)
-        style = widget.style()
-        style.unpolish(widget)
-        style.polish(widget)
+        refresh_dynamic_property(widget, prop_name, value)
 
     def _bind_toggle_focus_label(self, toggle: ToggleSwitch, label: QLabel) -> None:
         """Highlights `label` via dynamic QSS property whenever `toggle` holds focus."""

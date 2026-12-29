@@ -244,7 +244,7 @@ QDialog#LicenseViewerDialog QTextBrowser,
 QDialog#LicenseViewerDialog QTextBrowser#LicenseTextBrowser,
 QTextBrowser#LicenseTextBrowser,
 QDialog#LicenseViewerDialog QPlainTextEdit {
-    background-color: {BG_VIEWER};
+    background-color: {BG_PANEL};
     color: {TEXT_PRIMARY};
     border: 1px solid {BORDER};
     border-radius: 8px;
@@ -255,20 +255,20 @@ QDialog#LicenseViewerDialog QPlainTextEdit {
 
 QDialog#LicenseViewerDialog QTextBrowser QScrollBar:vertical,
 QTextBrowser#LicenseTextBrowser QScrollBar:vertical {
-    background: {BG_VIEWER};
+    background: {BG_PANEL};
     width: 8px;
 }
 
 QDialog#LicenseViewerDialog QTextBrowser QScrollBar::handle:vertical,
 QTextBrowser#LicenseTextBrowser QScrollBar::handle:vertical {
-    background: {VIEWER_SCROLLBAR_HANDLE};
+    background: {SCROLLBAR_HANDLE};
     border-radius: 4px;
     min-height: 24px;
 }
 
 QDialog#LicenseViewerDialog QTextBrowser QScrollBar::handle:vertical:hover,
 QTextBrowser#LicenseTextBrowser QScrollBar::handle:vertical:hover {
-    background: {VIEWER_SCROLLBAR_HOVER};
+    background: {SCROLLBAR_HANDLE_HOVER};
 }
 
 QDialog#LicenseViewerDialog QTextBrowser a,
@@ -677,17 +677,21 @@ QPushButton#LinkButton:focus {
     color: {TEXT_PRIMARY};
 }
 
-QDialog#LicenseViewerDialog QTextBrowser:focus,
-QDialog#LicenseViewerDialog QTextBrowser#LicenseTextBrowser:focus,
-QTextBrowser#LicenseTextBrowser:focus,
-QDialog#LicenseViewerDialog QPlainTextEdit:focus {
+/* focusVisible is set by FocusStealingFilter when focus arrives by keyboard. */
+QDialog#LicenseViewerDialog QTextBrowser#LicenseTextBrowser[focusVisible="true"]:focus,
+QTextBrowser#LicenseTextBrowser[focusVisible="true"]:focus {
     border: 1px solid {ACCENT_FOCUS};
 }
 
-QComboBox:focus,
-QLineEdit:focus,
 QListView#LuaScriptsList:focus,
 QFrame#CardFrame QListView#LuaScriptsList:focus {
+    border: 1px solid {BORDER_HOVER};
+}
+
+QLineEdit:focus,
+QComboBox[focusVisible="true"]:focus,
+QListView#LuaScriptsList[focusVisible="true"]:focus,
+QFrame#CardFrame QListView#LuaScriptsList[focusVisible="true"]:focus {
     border: 1px solid {ACCENT_FOCUS};
 }
 

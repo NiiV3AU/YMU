@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed Lua script lists and bulk buttons staying outdated when a refresh was requested during a running scan.
 - Fixed dialog tabs shifting by a few pixels when another tab is selected.
 - Shortened the freeze while switching themes by about a quarter.
+- Fixed the green focus border staying on dropdowns, Lua lists, and license texts after a mouse click. It now appears for keyboard focus only, and clicking another control releases a clicked list.
+- Fixed the black hover background of the arrow buttons in the Lua lists, and matched the license text background to the About dialog.
 - Fixed startup renaming an unrelated folder called `ymu` next to `YMU.exe`. Only folders carrying the `.ymu-marker` file are cleaned up now.
 
 ### Security

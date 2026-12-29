@@ -21,9 +21,12 @@ from PySide6.QtGui import (
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QAbstractButton,
+    QAbstractItemView,
     QApplication,
     QComboBox,
+    QLineEdit,
     QMainWindow,
+    QTextEdit,
     QWidget,
 )
 from shiboken6 import Shiboken
@@ -442,6 +445,32 @@ def restart_as_admin() -> None:
             main_window.raise_()
 
 
+def refresh_dynamic_property(widget: QWidget, name: str, value: object) -> None:
+    """Updates a dynamic QSS property and re-polishes the widget style once."""
+    widget.setProperty(name, value)
+    style = widget.style()
+    style.unpolish(widget)
+    style.polish(widget)
+
+
+FOCUS_VISIBLE_PROPERTY = "focusVisible"
+_FOCUS_VISIBLE_WIDGETS = (QAbstractItemView, QComboBox, QTextEdit)
+_KEYBOARD_FOCUS_REASONS = frozenset(
+    {
+        Qt.FocusReason.TabFocusReason,
+        Qt.FocusReason.BacktabFocusReason,
+        Qt.FocusReason.ShortcutFocusReason,
+    }
+)
+_TRANSIENT_FOCUS_REASONS = frozenset(
+    {
+        Qt.FocusReason.ActiveWindowFocusReason,
+        Qt.FocusReason.PopupFocusReason,
+        Qt.FocusReason.MenuBarFocusReason,
+    }
+)
+
+
 class FocusStealingFilter(QObject):
     """Manages keyboard vs mouse focus without breaking input cursor positioning or Qt state sync."""
 
@@ -461,6 +490,49 @@ class FocusStealingFilter(QObject):
         if widget.hasFocus():
             widget.clearFocus()
 
+    def _update_focus_visible(self, widget: QWidget, reason: Qt.FocusReason) -> None:
+        """Mirrors CSS :focus-visible for widgets that keep their focus after a click."""
+        if (
+            not isinstance(widget, _FOCUS_VISIBLE_WIDGETS)
+            or widget.window().windowType() == Qt.WindowType.Popup
+        ):
+            return
+        current = widget.property(FOCUS_VISIBLE_PROPERTY)
+        if reason in _KEYBOARD_FOCUS_REASONS:
+            visible = True
+        elif reason == Qt.FocusReason.MouseFocusReason:
+            visible = False
+        elif reason in _TRANSIENT_FOCUS_REASONS and current is not None:
+            return
+        else:
+            visible = self._keyboard_nav_active
+        self._set_focus_visible(widget, visible)
+
+    @staticmethod
+    def _set_focus_visible(widget: QWidget, visible: bool) -> None:
+        if bool(widget.property(FOCUS_VISIBLE_PROPERTY)) != visible:
+            refresh_dynamic_property(widget, FOCUS_VISIBLE_PROPERTY, visible)
+        else:
+            widget.setProperty(FOCUS_VISIBLE_PROPERTY, visible)
+
+    def _on_mouse_press(self, watched: QWidget) -> None:
+        focused = QApplication.focusWidget()
+        if focused is None or not Shiboken.isValid(focused):
+            return
+        if (
+            isinstance(focused, QAbstractButton)
+            or focused.focusPolicy() == Qt.FocusPolicy.TabFocus
+        ):
+            focused.clearFocus()
+        elif focused is watched or focused.isAncestorOf(watched):
+            self._focus_epoch += 1
+            if isinstance(focused, _FOCUS_VISIBLE_WIDGETS):
+                self._set_focus_visible(focused, False)
+        elif (
+            not isinstance(focused, QLineEdit) and watched.window() is focused.window()
+        ):
+            focused.clearFocus()
+
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
         try:
             etype = event.type()
@@ -471,22 +543,13 @@ class FocusStealingFilter(QObject):
             elif etype == QEvent.Type.MouseButtonPress:
                 self._keyboard_nav_active = False
                 if isinstance(watched, QWidget):
-                    focused_widget = QApplication.focusWidget()
-                    if focused_widget is not None and Shiboken.isValid(focused_widget):
-                        if (
-                            isinstance(focused_widget, QAbstractButton)
-                            or focused_widget.focusPolicy() == Qt.FocusPolicy.TabFocus
-                        ):
-                            focused_widget.clearFocus()
-                        elif focused_widget is watched or focused_widget.isAncestorOf(
-                            watched
-                        ):
-                            self._focus_epoch += 1
+                    self._on_mouse_press(watched)
             elif (
                 etype == QEvent.Type.FocusIn
                 and isinstance(watched, QWidget)
                 and isinstance(event, QFocusEvent)
             ):
+                self._update_focus_visible(watched, event.reason())
                 if (
                     event.reason() == Qt.FocusReason.ActiveWindowFocusReason
                     and not self._keyboard_nav_active

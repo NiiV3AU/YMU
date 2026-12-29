@@ -37,7 +37,7 @@ from PySide6.QtWidgets import (
 
 from core.paths import icon
 from ui.styles.tokens import RADIUS_SM, get_theme_palette
-from ui.utils import create_colored_pixmap
+from ui.utils import FOCUS_VISIBLE_PROPERTY, create_colored_pixmap
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -344,8 +344,13 @@ class LuaScriptItemDelegate(QStyledItemDelegate):
             is_hovered = is_enabled and bool(
                 attrs.state & QStyle.StateFlag.State_MouseOver
             )
-            has_focus = is_enabled and bool(
-                attrs.state & QStyle.StateFlag.State_HasFocus
+            has_focus_ring = (
+                is_enabled
+                and bool(attrs.state & QStyle.StateFlag.State_HasFocus)
+                and (
+                    attrs.widget is None
+                    or bool(attrs.widget.property(FOCUS_VISIBLE_PROPERTY))
+                )
             )
 
             painter.setRenderHint(QPainter.RenderHint.Antialiasing, True)
@@ -355,7 +360,7 @@ class LuaScriptItemDelegate(QStyledItemDelegate):
                 painter.setBrush(QColor(bg_color))
                 painter.drawRoundedRect(item_rect, RADIUS_SM, RADIUS_SM)
 
-            if has_focus:
+            if has_focus_ring:
                 painter.setPen(QPen(QColor(pal.accent_focus), 1))
                 painter.setBrush(Qt.BrushStyle.NoBrush)
                 painter.drawRoundedRect(

@@ -30,7 +30,6 @@ class ThemePalette:
     bg_panel: str
     bg_panel_alt: str
     bg_input: str
-    bg_viewer: str
     bg_tooltip: str
     bg_disabled: str
     bg_hover_subtle: str
@@ -74,8 +73,6 @@ class ThemePalette:
     scrollbar_track: str
     scrollbar_handle: str
     scrollbar_handle_hover: str
-    viewer_scrollbar_handle: str
-    viewer_scrollbar_hover: str
     tab_focus_bg: str
     lua_item_hover_bg: str
     shimmer_edge_alpha: int
@@ -95,7 +92,6 @@ DARK_PALETTE = ThemePalette(
     bg_panel="#2C2C2C",
     bg_panel_alt="#383838",
     bg_input="#262626",
-    bg_viewer="#242424",
     bg_tooltip="#262626",
     bg_disabled="#333333",
     bg_hover_subtle="#333333",
@@ -139,10 +135,8 @@ DARK_PALETTE = ThemePalette(
     scrollbar_track="#2C2C2C",
     scrollbar_handle="#555555",
     scrollbar_handle_hover="#6E6E6E",
-    viewer_scrollbar_handle="#444444",
-    viewer_scrollbar_hover="#555555",
     tab_focus_bg="rgba(40, 167, 69, 0.15)",
-    lua_item_hover_bg="rgba(255, 255, 255, 0.12)",
+    lua_item_hover_bg="#1FFFFFFF",
     shimmer_edge_alpha=25,
     shimmer_center_alpha=50,
 )
@@ -160,7 +154,6 @@ LIGHT_PALETTE = ThemePalette(
     bg_panel="#ECEEF1",
     bg_panel_alt="#E2E5EA",
     bg_input="#F8F9FA",
-    bg_viewer="#F8F9FA",
     bg_tooltip="#FFFFFF",
     bg_disabled="#ECEEF1",
     bg_hover_subtle="#ECEEF1",
@@ -204,10 +197,8 @@ LIGHT_PALETTE = ThemePalette(
     scrollbar_track="#F2F3F5",
     scrollbar_handle="#C4C9D0",
     scrollbar_handle_hover="#AEB4BC",
-    viewer_scrollbar_handle="#D0D4DC",
-    viewer_scrollbar_hover="#B0B6C0",
     tab_focus_bg="rgba(33, 136, 56, 0.12)",
-    lua_item_hover_bg="rgba(0, 0, 0, 0.08)",
+    lua_item_hover_bg="#14000000",
     shimmer_edge_alpha=30,
     shimmer_center_alpha=60,
 )
@@ -260,7 +251,6 @@ def build_qss_tokens(theme: str, asset_path: str) -> dict[str, str]:
         "BG_PANEL": pal.bg_panel,
         "BG_PANEL_ALT": pal.bg_panel_alt,
         "BG_INPUT": pal.bg_input,
-        "BG_VIEWER": pal.bg_viewer,
         "BG_TOOLTIP": pal.bg_tooltip,
         "BG_DISABLED": pal.bg_disabled,
         "BG_HOVER_SUBTLE": pal.bg_hover_subtle,
@@ -297,8 +287,6 @@ def build_qss_tokens(theme: str, asset_path: str) -> dict[str, str]:
         "SCROLLBAR_TRACK": pal.scrollbar_track,
         "SCROLLBAR_HANDLE": pal.scrollbar_handle,
         "SCROLLBAR_HANDLE_HOVER": pal.scrollbar_handle_hover,
-        "VIEWER_SCROLLBAR_HANDLE": pal.viewer_scrollbar_handle,
-        "VIEWER_SCROLLBAR_HOVER": pal.viewer_scrollbar_hover,
         "TAB_FOCUS_BG": pal.tab_focus_bg,
         "LUA_ITEM_HOVER_BG": pal.lua_item_hover_bg,
     }
