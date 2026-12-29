@@ -1,0 +1,490 @@
+"""Tests for SettingsPage path editing, manual input, and validation."""
+
+from __future__ import annotations
+
+import os
+from typing import TYPE_CHECKING
+
+import pytest
+from _harness import drain
+from PySide6.QtCore import Qt
+
+from core import menu_modes
+from core.config import get_config
+from ui.pages.settings_page import SettingsPage
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from pytestqt.qtbot import QtBot
+
+
+@pytest.fixture
+def settings_page(
+    qtbot: QtBot, dark_theme, worker_manager, loc_manager
+) -> SettingsPage:
+    get_config().set("paths.gta_dir", None)
+    get_config().set("paths.custom_dll", None)
+    page = SettingsPage(
+        theme_manager=dark_theme,
+        worker_manager=worker_manager,
+        loc_manager=loc_manager,
+        get_mode=lambda: menu_modes.LEGACY,
+    )
+    qtbot.addWidget(page)
+    return page
+
+
+def test_apply_valid_gta_dir(settings_page: SettingsPage, tmp_path: Path) -> None:
+    """A valid directory containing GTA5.exe is saved to config and normalized."""
+    gta_dir = str(tmp_path / "GTA5_Dir")
+    os.makedirs(gta_dir, exist_ok=True)
+    with open(os.path.join(gta_dir, "GTA5.exe"), "w", encoding="utf-8") as f:
+        f.write("mock")
+
+    assert settings_page._apply_gta_dir(f'"{gta_dir}"')
+    assert get_config().get("paths.gta_dir") == gta_dir
+    assert settings_page.gta_dir_edit.text() == gta_dir
+
+
+def test_apply_gta_exe_path_auto_resolves_to_directory(
+    settings_page: SettingsPage, tmp_path: Path
+) -> None:
+    """If user pastes path to GTA5.exe, it auto-resolves to its parent folder."""
+    gta_dir = str(tmp_path / "GTA5_Dir")
+    os.makedirs(gta_dir, exist_ok=True)
+    exe_path = os.path.join(gta_dir, "gta5_enhanced.exe")
+    with open(exe_path, "w", encoding="utf-8") as f:
+        f.write("mock")
+
+    assert settings_page._apply_gta_dir(f'  "{exe_path}"  ')
+    assert get_config().get("paths.gta_dir") == gta_dir
+    assert settings_page.gta_dir_edit.text() == gta_dir
+
+
+def test_reject_invalid_gta_dir_missing(
+    settings_page: SettingsPage, tmp_path: Path
+) -> None:
+    """Non-existent directory is rejected and returns False."""
+    fake_path = str(tmp_path / "non_existent")
+    assert not settings_page._apply_gta_dir(fake_path)
+    assert get_config().get("paths.gta_dir") is None
+
+
+def test_reject_gta_dir_without_executable(
+    settings_page: SettingsPage, tmp_path: Path
+) -> None:
+    """Directory without GTA V executables is rejected."""
+    empty_dir = str(tmp_path / "empty_folder")
+    os.makedirs(empty_dir, exist_ok=True)
+    assert not settings_page._apply_gta_dir(empty_dir)
+    assert get_config().get("paths.gta_dir") is None
+
+
+def test_apply_valid_custom_dll(settings_page: SettingsPage, tmp_path: Path) -> None:
+    """A valid existing .dll file is accepted."""
+    dll_path = str(tmp_path / "custom.dll")
+    with open(dll_path, "w", encoding="utf-8") as f:
+        f.write("mock dll")
+
+    assert settings_page._apply_custom_dll(f'"{dll_path}"')
+    assert get_config().get("paths.custom_dll") == dll_path
+    assert settings_page.custom_dll_edit.text() == dll_path
+
+
+def test_reject_custom_dll_not_dll_extension(
+    settings_page: SettingsPage, tmp_path: Path
+) -> None:
+    """A file not ending in .dll is rejected."""
+    txt_path = str(tmp_path / "custom.txt")
+    with open(txt_path, "w", encoding="utf-8") as f:
+        f.write("mock txt")
+
+    assert not settings_page._apply_custom_dll(txt_path)
+    assert get_config().get("paths.custom_dll") is None
+
+
+def test_editing_finished_reverts_on_failure(
+    settings_page: SettingsPage, tmp_path: Path
+) -> None:
+    """When user types invalid path, editingFinished resets the edit to prior value."""
+    valid_dir = str(tmp_path / "valid_gta")
+    os.makedirs(valid_dir, exist_ok=True)
+    with open(os.path.join(valid_dir, "playgtav.exe"), "w", encoding="utf-8") as f:
+        f.write("mock")
+
+    settings_page._apply_gta_dir(valid_dir)
+    assert settings_page.gta_dir_edit.text() == valid_dir
+
+    settings_page.gta_dir_edit.setText("invalid_garbage_path")
+    settings_page._on_gta_dir_editing_finished()
+
+    assert settings_page.gta_dir_edit.text() == valid_dir
+    assert get_config().get("paths.gta_dir") == valid_dir
+
+
+def test_editing_finished_clears_on_empty(
+    settings_page: SettingsPage, tmp_path: Path
+) -> None:
+    """Emptying the line edit clears the configured path."""
+    valid_dir = str(tmp_path / "valid_gta")
+    os.makedirs(valid_dir, exist_ok=True)
+    with open(os.path.join(valid_dir, "playgtav.exe"), "w", encoding="utf-8") as f:
+        f.write("mock")
+
+    settings_page._apply_gta_dir(valid_dir)
+    settings_page.gta_dir_edit.setText("")
+    settings_page._on_gta_dir_editing_finished()
+
+    assert settings_page.gta_dir_edit.text() == ""
+    assert get_config().get("paths.gta_dir") is None
+
+
+def test_refresh_buttons_geometry(settings_page: SettingsPage) -> None:
+    """Verify the Lua refresh and language update buttons are 44x44 and icons are 20x20."""
+    assert settings_page.btn_refresh_luas.width() == 44
+    assert settings_page.btn_refresh_luas.height() == 44
+    assert settings_page.btn_refresh_luas.iconSize().width() == 20
+    assert settings_page.btn_refresh_luas.iconSize().height() == 20
+
+    assert settings_page.btn_update_lang.width() == 44
+    assert settings_page.btn_update_lang.height() == 44
+    assert settings_page.btn_update_lang.iconSize().width() == 20
+    assert settings_page.btn_update_lang.iconSize().height() == 20
+
+
+def test_semantic_icon_paths(settings_page: SettingsPage) -> None:
+    """Verify semantic icons: external link for discovery/FSL, folder-open for directories, search icons for browse."""
+    assert "external-link.svg" in str(settings_page.btn_discover_luas.icon_path)
+    assert "arrow-right.svg" in str(settings_page.btn_fsl_help.icon_path)
+    assert "file-text.svg" in str(settings_page.btn_open_log.icon_path)
+    assert "folder-open.svg" in str(settings_page.btn_open_scripts_folder.icon_path)
+    assert "folder-open.svg" in str(settings_page.btn_open_folder.icon_path)
+    assert "folder-open.svg" in str(settings_page.btn_open_ymu_folder.icon_path)
+    assert "folder-search.svg" in str(settings_page.btn_browse_gta.icon_path)
+    assert "file-search.svg" in str(settings_page.btn_browse_dll.icon_path)
+    assert "database-zap.svg" in str(settings_page.btn_reset_caches.icon_path)
+    assert settings_page.gta_dir_edit.browse_icon == "folder-search.svg"
+    assert settings_page.custom_dll_edit.browse_icon == "file-search.svg"
+    assert settings_page.btn_open_log.iconSize().width() == 20
+    assert settings_page.btn_open_log.iconSize().height() == 20
+    assert settings_page.btn_reset_caches.iconSize().width() == 20
+    assert settings_page.btn_reset_caches.iconSize().height() == 20
+    assert settings_page.btn_fsl_help.iconSize().width() == 20
+    assert settings_page.btn_fsl_help.iconSize().height() == 20
+
+
+def test_lua_header_action_geometry(settings_page: SettingsPage, app) -> None:
+    """Lua header action buttons ('Enable All' / 'Disable All') retain 26x26 square geometry."""
+    settings_page.show()
+    drain(app)
+    b_enable = settings_page.btn_enable_all_scripts
+    b_disable = settings_page.btn_disable_all_scripts
+    assert b_enable.width() == 26
+    assert b_enable.height() == 26
+    assert b_disable.width() == 26
+    assert b_disable.height() == 26
+
+
+def test_fsl_help_navigates_to_risks_page(settings_page: SettingsPage) -> None:
+    """Clicking FSL Info button emits navigate_requested('risks') on AppBus."""
+    from ui.app_bus import get_app_bus
+
+    navigated: list[str] = []
+    bus = get_app_bus()
+    bus.navigate_requested.connect(navigated.append)
+    try:
+        settings_page.btn_fsl_help.click()
+    finally:
+        bus.navigate_requested.disconnect(navigated.append)
+    assert navigated == ["risks"]
+
+
+def test_legacy_only_settings_and_mode_labels(
+    qtbot: QtBot,
+    dark_theme,
+    worker_manager,
+    loc_manager,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Legacy-only settings lock with ForbiddenCursor in Enhanced mode and read debug.external_console."""
+    legacy_settings = tmp_path / "legacy_settings.json"
+    legacy_settings.write_text(
+        '{"debug": {"external_console": true}}', encoding="utf-8"
+    )
+    enhanced_settings = tmp_path / "enhanced_settings.json"
+    enhanced_settings.write_text(
+        '{"debug": {"external_console": true}}', encoding="utf-8"
+    )
+
+    legacy_mode = menu_modes.MenuMode(
+        **{
+            **{
+                f.name: getattr(menu_modes.LEGACY, f.name)
+                for f in menu_modes.LEGACY.__dataclass_fields__.values()
+            },
+            "settings_file": str(legacy_settings),
+        }
+    )
+    enhanced_mode = menu_modes.MenuMode(
+        **{
+            **{
+                f.name: getattr(menu_modes.ENHANCED, f.name)
+                for f in menu_modes.ENHANCED.__dataclass_fields__.values()
+            },
+            "settings_file": str(enhanced_settings),
+        }
+    )
+
+    current_mode = [legacy_mode]
+    page = SettingsPage(
+        theme_manager=dark_theme,
+        worker_manager=worker_manager,
+        loc_manager=loc_manager,
+        get_mode=lambda: current_mode[0],
+    )
+    qtbot.addWidget(page)
+
+    # Legacy state
+    assert page.auto_reload_toggle.isInteractive() is True
+    assert page.debug_console_toggle.isInteractive() is True
+    assert page.debug_console_toggle.isChecked() is True
+    assert page.lua_card.auto_reload_label.property("unsupported") != "true"
+    assert page.maintenance_card.debug_console_label.property("unsupported") != "true"
+    assert (
+        page.lua_card.auto_reload_label.cursor().shape() == Qt.CursorShape.ArrowCursor
+    )
+    assert (
+        page.maintenance_card.debug_console_label.cursor().shape()
+        == Qt.CursorShape.ArrowCursor
+    )
+    assert "Open YimMenu Folder" in page.btn_open_folder.text()
+    assert "Open YimMenu Log" in page.btn_open_log.text()
+
+    # Switch to Enhanced -> locked, greyed out, ForbiddenCursor, V2 button labels
+    current_mode[0] = enhanced_mode
+    page.on_mode_changed(enhanced_mode)
+
+    assert page.auto_reload_toggle.isInteractive() is False
+    assert page.debug_console_toggle.isInteractive() is False
+    assert page.auto_reload_toggle.isChecked() is False
+    assert page.debug_console_toggle.isChecked() is False
+    assert page.auto_reload_toggle.cursor().shape() == Qt.CursorShape.ForbiddenCursor
+    assert page.debug_console_toggle.cursor().shape() == Qt.CursorShape.ForbiddenCursor
+    assert page.lua_card.auto_reload_label.property("unsupported") == "true"
+    assert page.maintenance_card.debug_console_label.property("unsupported") == "true"
+    assert (
+        page.lua_card.auto_reload_label.cursor().shape()
+        == Qt.CursorShape.ForbiddenCursor
+    )
+    assert (
+        page.maintenance_card.debug_console_label.cursor().shape()
+        == Qt.CursorShape.ForbiddenCursor
+    )
+    assert "Legacy only" in page.lua_card.auto_reload_label.text()
+    assert "Legacy only" in page.maintenance_card.debug_console_label.text()
+    assert (
+        "Only available in YimMenu Legacy" in page.lua_card.auto_reload_label.toolTip()
+    )
+    assert (
+        "Only available in YimMenu Legacy"
+        in page.maintenance_card.debug_console_label.toolTip()
+    )
+    assert "Open YimMenuV2 Folder" in page.btn_open_folder.text()
+    assert "Open YimMenuV2 Log" in page.btn_open_log.text()
+
+    # Guard against writes when in Enhanced mode
+    page.lua_card._on_auto_reload_toggled(True)
+    page.maintenance_card._on_debug_console_toggled(True)
+    assert "enable_auto_reload_changed_scripts" not in enhanced_settings.read_text(
+        encoding="utf-8"
+    )
+
+    # Writes in Legacy mode hit debug.external_console (not logging.external_console)
+    current_mode[0] = legacy_mode
+    page.on_mode_changed(legacy_mode)
+    assert page.auto_reload_toggle.isInteractive() is True
+    assert page.debug_console_toggle.isInteractive() is True
+    assert page.debug_console_toggle.isChecked() is True
+    assert page.lua_card.auto_reload_label.property("unsupported") == "false"
+    assert page.maintenance_card.debug_console_label.property("unsupported") == "false"
+    assert (
+        page.lua_card.auto_reload_label.cursor().shape() == Qt.CursorShape.ArrowCursor
+    )
+    assert (
+        page.maintenance_card.debug_console_label.cursor().shape()
+        == Qt.CursorShape.ArrowCursor
+    )
+    assert "Open YimMenu Folder" in page.btn_open_folder.text()
+
+    opened_urls: list[str] = []
+    monkeypatch.setattr(
+        "ui.pages.settings.maintenance_card.open_external_url",
+        lambda u: opened_urls.append(u) or True,
+    )
+    page.btn_report_bug.click()
+    page.btn_request_feature.click()
+    assert opened_urls == [
+        "https://github.com/NiiV3AU/YMU/issues/new?template=bug_report.yaml",
+        "https://github.com/NiiV3AU/YMU/issues/new?template=feature_request.yaml",
+    ]
+
+
+def test_settings_page_starts_locked_in_enhanced_mode(
+    qtbot: QtBot,
+    dark_theme,
+    worker_manager,
+    loc_manager,
+    tmp_path: Path,
+) -> None:
+    """Initializing SettingsPage directly in Enhanced mode locks Legacy-only controls immediately."""
+    enhanced_settings = tmp_path / "enhanced_settings.json"
+    enhanced_settings.write_text(
+        '{"debug": {"external_console": true}}', encoding="utf-8"
+    )
+    enhanced_mode = menu_modes.MenuMode(
+        **{
+            **{
+                f.name: getattr(menu_modes.ENHANCED, f.name)
+                for f in menu_modes.ENHANCED.__dataclass_fields__.values()
+            },
+            "settings_file": str(enhanced_settings),
+        }
+    )
+    page = SettingsPage(
+        theme_manager=dark_theme,
+        worker_manager=worker_manager,
+        loc_manager=loc_manager,
+        get_mode=lambda: enhanced_mode,
+    )
+    qtbot.addWidget(page)
+
+    assert page.auto_reload_toggle.isInteractive() is False
+    assert page.debug_console_toggle.isInteractive() is False
+    assert page.lua_card.auto_reload_label.property("unsupported") == "true"
+    assert page.maintenance_card.debug_console_label.property("unsupported") == "true"
+    assert (
+        page.lua_card.auto_reload_label.cursor().shape()
+        == Qt.CursorShape.ForbiddenCursor
+    )
+    assert (
+        page.maintenance_card.debug_console_label.cursor().shape()
+        == Qt.CursorShape.ForbiddenCursor
+    )
+    assert "Open YimMenuV2 Folder" in page.btn_open_folder.text()
+
+
+def test_lua_refresh_button_animates_across_refresh(
+    qtbot: QtBot, settings_page: SettingsPage
+) -> None:
+    """Startup sync avoids spinning the refresh button; manual clicks animate across refresh."""
+    assert settings_page.btn_refresh_luas.isEnabled() is True
+    assert settings_page.btn_refresh_luas._is_animating is False
+
+    settings_page.btn_refresh_luas.click()
+
+    assert settings_page.btn_refresh_luas.isEnabled() is False
+    assert settings_page.btn_refresh_luas._is_animating is True
+
+    qtbot.waitUntil(
+        lambda: (
+            settings_page.btn_refresh_luas.isEnabled()
+            and not settings_page.btn_refresh_luas._is_animating
+        ),
+        timeout=1500,
+    )
+
+
+def test_lua_transfer_prevents_duplicate_rows_and_runs_bulk_toggle_async(
+    qtbot: QtBot,
+    settings_page: SettingsPage,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Moving an existing item avoids duplicates and bulk toggle/moves delegate asynchronously."""
+    settings_page.lua_card.enabled_scripts_list.set_scripts(["demo.lua", "fresh.lua"])
+    settings_page.lua_card.disabled_scripts_list.set_scripts(["Demo.lua"])
+
+    assert (
+        settings_page.lua_card._transfer_script_between_lists(
+            "demo.lua",
+            settings_page.lua_card.enabled_scripts_list,
+            settings_page.lua_card.disabled_scripts_list,
+        )
+        is False
+    )
+    assert settings_page.lua_card.disabled_scripts_list.script_model.rowCount() == 1
+
+    assert (
+        settings_page.lua_card._transfer_script_between_lists(
+            "fresh.lua",
+            settings_page.lua_card.enabled_scripts_list,
+            settings_page.lua_card.disabled_scripts_list,
+        )
+        is True
+    )
+    assert settings_page.lua_card.disabled_scripts_list.script_model.rowCount() == 2
+
+    calls: list[str] = []
+    monkeypatch.setattr(
+        settings_page.worker_manager,
+        "run_exclusive",
+        lambda key, fn, *a, **kw: calls.append(key) or True,
+    )
+    settings_page.lua_card._start_bulk_toggle(disable=True)
+    assert calls == ["lua_bulk_legacy"]
+
+
+def test_lua_single_move_failure_notifies_error(
+    qtbot: QtBot,
+    settings_page: SettingsPage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Failed script enable/disable notifies user via AppBus."""
+    from ui.app_bus import get_app_bus
+
+    notified: list[tuple[str, str]] = []
+    bus = get_app_bus()
+    bus.notify_requested.connect(
+        lambda title, msg, icon_type="info", **_kw: notified.append((icon_type, msg))
+    )
+    try:
+        monkeypatch.setattr(
+            "ui.pages.settings.lua_card.lua_manager.enable_script",
+            lambda *_a, **_kw: False,
+        )
+        settings_page.lua_card._enable_single_script("broken.lua")
+        qtbot.waitUntil(lambda: len(notified) >= 1, timeout=1500)
+        assert notified[-1][0] == "error"
+        assert "broken.lua" in notified[-1][1]
+    finally:
+        bus.notify_requested.disconnect()
+
+
+def test_paths_card_alignment_and_nobattleye_check_race_guard(
+    qtbot: QtBot,
+    settings_page: SettingsPage,
+) -> None:
+    """PathsCard uses AlignLeading for labels, QSignalBlocker, and guards against stale toggle results."""
+    from PySide6.QtCore import QSignalBlocker
+
+    from core.maintenance import FslStatus
+
+    paths_card = settings_page.paths_card
+    assert bool(paths_card.fsl_status_label.alignment() & Qt.AlignmentFlag.AlignLeading)
+
+    with QSignalBlocker(paths_card.nobattleye_toggle):
+        paths_card.nobattleye_toggle.setChecked(True)
+    paths_card._active_nobattleye_toggles.add("legacy")
+
+    paths_card._on_nobattleye_check_finished(
+        ("legacy", "C:\\GTA5", False, FslStatus.MISSING)
+    )
+    assert paths_card.nobattleye_toggle.isChecked() is True
+
+    paths_card._active_nobattleye_toggles.discard("legacy")
+    paths_card._on_nobattleye_check_finished(
+        ("legacy", "C:\\GTA5", False, FslStatus.MISSING)
+    )
+    assert paths_card.nobattleye_toggle.isChecked() is False

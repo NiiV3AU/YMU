@@ -51,16 +51,19 @@ jobs:
         run: uv sync --locked
 
       - name: Check formatting with Ruff
-        run: uv run ruff format --check src setup.py
+        run: uv run ruff format --check src setup.py tests
 
       - name: Lint with Ruff
-        run: uv run ruff check src setup.py
+        run: uv run ruff check src setup.py tests
 
       - name: Type check with ty
         run: uv run ty check src
 
       - name: Type check with pyrefly
         run: uv run pyrefly check
+
+      - name: Run test suite
+        run: uv run pytest -q
 
       - name: Check C formatting and strict native build
         run: |

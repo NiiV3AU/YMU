@@ -25,16 +25,17 @@ if [ -n "$(git ls-files --others --exclude-standard)" ]; then
     fail=1
 fi
 
-# 2. Lint, format, and type check the sources that actually ship.
+# 2. Lint and format sources and tests, type check the sources that ship. The
+# test suite itself runs in the release workflow, not on every commit.
 if command -v uv >/dev/null 2>&1; then
-    if ! uv run ruff format --check src setup.py >/dev/null 2>&1; then
-        echo "pre-commit: ruff format --check src setup.py failed"
-        uv run ruff format --check src setup.py
+    if ! uv run ruff format --check src setup.py tests >/dev/null 2>&1; then
+        echo "pre-commit: ruff format --check src setup.py tests failed"
+        uv run ruff format --check src setup.py tests
         fail=1
     fi
-    if ! uv run ruff check src setup.py >/dev/null 2>&1; then
-        echo "pre-commit: ruff check src setup.py failed"
-        uv run ruff check src setup.py
+    if ! uv run ruff check src setup.py tests >/dev/null 2>&1; then
+        echo "pre-commit: ruff check src setup.py tests failed"
+        uv run ruff check src setup.py tests
         fail=1
     fi
     if ! uv run ty check src >/dev/null 2>&1; then

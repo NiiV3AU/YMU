@@ -133,7 +133,7 @@ Download and run `YMU.exe` directly from the latest release. No installer requir
 
 ### Set up the environment
 
-YMU uses [**uv**](https://docs.astral.sh/uv/) for Python and dependency management. From the project root, a single command installs the right Python (`3.12`), every runtime dependency, **and** the build toolchain (Nuitka, ruff, ty, and pyrefly live in the `dev` group):
+YMU uses [**uv**](https://docs.astral.sh/uv/) for Python and dependency management. From the project root, a single command installs the right Python (`3.12`), every runtime dependency, **and** the build toolchain (Nuitka, ruff, ty, pyrefly, and pytest live in the `dev` group):
 
 ```bash
 uv sync --locked
@@ -145,7 +145,7 @@ Configure local git hooks to ensure commit and pre-commit checks run locally:
 git config core.hooksPath .githooks
 ```
 
-For reference, `uv sync` pulls in [PySide6](https://pypi.org/project/PySide6/), [requests](https://pypi.org/project/requests/), and [urllib3](https://pypi.org/project/urllib3/) as runtime dependencies, compiles the in-repo native C extension (`core.win32._ymu_inject` via `setup.py`), and installs [ruff](https://docs.astral.sh/ruff/), [ty](https://docs.astral.sh/ty/), [pyrefly](https://github.com/facebook/pyrefly), and [Nuitka](https://pypi.org/project/Nuitka/) for checking and building.
+For reference, `uv sync` pulls in [PySide6](https://pypi.org/project/PySide6/), [requests](https://pypi.org/project/requests/), and [urllib3](https://pypi.org/project/urllib3/) as runtime dependencies, compiles the in-repo native C extension (`core.win32._ymu_inject` via `setup.py`), and installs [ruff](https://docs.astral.sh/ruff/), [ty](https://docs.astral.sh/ty/), [pyrefly](https://github.com/pyrefly-org/pyrefly), [pytest](https://docs.pytest.org/), and [Nuitka](https://pypi.org/project/Nuitka/) for checking, testing, and building.
 
 > **Not using uv?** Dependencies and the native extension build config are declared in `pyproject.toml` and `setup.py`. With Visual Studio C++ Build Tools installed:
 > `python -m venv .venv && .venv\Scripts\activate && pip install -e .` and `pip install nuitka` to build.
@@ -155,6 +155,14 @@ For reference, `uv sync` pulls in [PySide6](https://pypi.org/project/PySide6/), 
 ```bash
 uv run python src/main.py
 ```
+
+### Run the tests
+
+```bash
+uv run pytest -q
+```
+
+The tests run offscreen in a temporary data folder. They never touch your YMU settings and block outgoing network connections. The release workflow runs the same suite before it builds `YMU.exe`.
 
 ### Creating the Executable (.exe)
 
