@@ -35,7 +35,8 @@ The modern, all-in-one launchpad for YimMenu. **Always updated, always ready.**
 ## 🛡️ Safety & Transparency
 
 - **Full source, in the open:** Every line of YMU lives here on GitHub. Don't just trust it; read it, or build the `.exe` yourself and compare.
-- **Verified downloads:** YMU fetches YimMenu DLLs only from their official repositories and verifies each download's SHA-256 against published checksums when provided by upstream releases.
+- **Verified downloads:** YMU fetches the DLLs only from [`Mr-X-GTA/YimMenu`](https://github.com/Mr-X-GTA/YimMenu) (Legacy, a maintained fork of the original project) and [`YimMenu/YimMenuV2`](https://github.com/YimMenu/YimMenuV2) (Enhanced), and verifies each download's SHA-256 against published checksums when provided by upstream releases.
+- **Verifiable builds:** Starting with v1.2.1, releases carry a signed GitHub attestation. `gh attestation verify YMU.exe --repo NiiV3AU/YMU` proves that the file was built by this repository's workflow.
 - **Microsoft SmartScreen:** Because YMU isn't code-signed, a fresh release may trigger a SmartScreen prompt until it builds up enough reputation. You can always cross-check the published `YMU.exe` hash against its VirusTotal report.
 
 > [!WARNING]

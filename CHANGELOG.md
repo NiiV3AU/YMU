@@ -22,9 +22,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fixed an exclusive-task lock race condition in `WorkerManager` where delayed queued signals could release a newer task's active key, preserved tracking state when shutdown cleanup times out, and ensured single-instance restart-timeout failures exit cleanly instead of starting a second unguarded instance.
 - Fixed update-check sequence tracking and edition-isolated download progress in `DownloadPage` so duplicate checks no longer discard active results, progress relays safely onto the GUI thread across edition switches, and errors reset the progress bar cleanly.
-- Fixed `commandline.txt` UTF-16 BE serialization to preserve the byte-order mark (`\ufeff`) when toggling `-nobattleye`, and stopped stale cache fallbacks on forced refresh or HTTP 403 rate limits.
+- Fixed `commandline.txt` UTF-16 BE serialization to preserve the byte-order mark (`\ufeff`) when toggling `-nobattleye`, and stopped forced refreshes from falling back to stale cached release data.
 - Fixed disabled Lua bulk-action buttons losing their border on empty lists, moved bulk Safe Mode toggles off the GUI thread, prevented duplicate script rows during moves, and prevented disabled `StatefulButton` controls from reacting to hover/focus icon swaps or keeping a pointing-hand cursor.
 - Fixed sidebar button text clipping in wide locales (`uk_UA`, `pt_BR`), closing-notification tag collisions in `NotificationManager`, and 4-part Nuitka runtime cache directory retention in `cleanup_old_runtime_dirs()`.
+- Fixed downloads failing after a short connection stall. YMU now reconnects and continues where the download broke off.
+- Fixed update checks staying on "Checking..." for minutes when GitHub answers with HTTP 429; the rate-limit message now appears at once.
+- Fixed `-nobattleye` and FSL status using a remembered GTA V folder while the game runs from a different one.
+- Fixed Lua script lists and bulk buttons staying outdated when a refresh was requested during a running scan.
+- Fixed startup renaming an unrelated folder called `ymu` next to `YMU.exe`. Only folders carrying the `.ymu-marker` file are cleaned up now.
+
+### Security
+
+- GTA V and store launchers no longer inherit administrator rights when YMU runs as administrator.
+- Release builds ignore environment variables that could load foreign Qt plugins or redirect YMU's data folders, and "Show in Explorer" always starts the Windows Explorer from its absolute path.
+- The elevated `-nobattleye` helper now only receives "enable" or "disable" and no longer copies a temporary file into the game folder.
+- Runtime cache cleanup and legacy DLL migration skip redirected folders (symlinks and junctions).
+- Downloads accept only the expected DLL name from GitHub release URLs, refuse redirects to plain HTTP, and ignore manipulated cache entries.
+- YMU checks the SHA-256 of its downloaded DLL again right before injection and asks what to do if the file has changed. Custom DLLs are not checked.
+- Injection verifies that the selected process still belongs to GTA V, and translation updates containing active markup are rejected.
+- Antivirus help texts now recommend an exception for the single DLL file instead of disabling protection.
+- Releases are built on pinned tools and carry a signed provenance attestation (`gh attestation verify`).
 
 ## [1.2.0] - 2026-10-22
 
