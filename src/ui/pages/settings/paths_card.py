@@ -391,7 +391,10 @@ class PathsCard(SettingsCard):
         self._clear_path("paths.custom_dll")
 
     def _clear_path(self, key: str) -> None:
-        if not get_config().set(key, None):
+        config = get_config()
+        if not config.set(key, None):
+            self.gta_dir_edit.setText(config.get_gta_dir() or "")
+            self.custom_dll_edit.setText(config.get_custom_dll() or "")
             return
         if key == "paths.gta_dir":
             invalidate_gta_dir_cache()

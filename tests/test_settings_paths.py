@@ -144,6 +144,24 @@ def test_editing_finished_clears_on_empty(
     assert get_config().get("paths.gta_dir") is None
 
 
+@pytest.mark.parametrize("key", ["gta_dir", "custom_dll"])
+def test_emptied_path_field_comes_back_when_saving_fails(
+    settings_page: SettingsPage, monkeypatch: pytest.MonkeyPatch, key: str
+) -> None:
+    """An empty field would claim that the path is no longer in use."""
+    card = settings_page.paths_card
+    edit = getattr(card, f"{key}_edit")
+    get_config().set(f"paths.{key}", "D:\\stored")
+    edit.setText("D:\\stored")
+    monkeypatch.setattr("core.config.YmuConfig._write_locked", lambda *_a: False)
+
+    edit.clear()
+    edit.editingFinished.emit()
+
+    assert get_config().get(f"paths.{key}") == "D:\\stored"
+    assert edit.text() == "D:\\stored"
+
+
 def test_refresh_buttons_geometry(settings_page: SettingsPage) -> None:
     """Verify the Lua refresh and language update buttons are 44x44 and icons are 20x20."""
     assert settings_page.btn_refresh_luas.width() == 44
