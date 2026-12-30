@@ -342,6 +342,31 @@ def test_update_worker_reads_json_inside_with_and_preserves_in_memory_data_until
     assert "xx_YY" not in lm.data
 
 
+def test_restart_is_offered_until_the_downloaded_languages_are_loaded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A second click before the restart must not claim that everything is up to date."""
+    lm, local_file = _start_with_language_file(
+        {"en_US": _locale()}, tmp_path, monkeypatch
+    )
+    payload = {"en_US": _locale(), "de_DE": _locale("Deutsch")}
+    response = MagicMock(status_code=200)
+    response.__enter__.return_value = response
+    response.json.return_value = payload
+
+    with patch.object(localization_manager, "http_get", return_value=response):
+        first = lm._update_from_remote_worker()
+        saved_at = local_file.stat().st_mtime_ns
+        second = lm._update_from_remote_worker()
+        after_restart = LocalizationManager()._update_from_remote_worker()
+
+    assert first == second
+    assert first[::2] == (True, True)
+    assert local_file.stat().st_mtime_ns == saved_at
+    assert after_restart[::2] == (True, False)
+    assert after_restart[1] != first[1]
+
+
 def test_get_localization_manager_thread_safe(monkeypatch: pytest.MonkeyPatch) -> None:
     """get_localization_manager safely initializes a single instance under concurrent access."""
     import threading

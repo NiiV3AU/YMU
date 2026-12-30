@@ -731,28 +731,11 @@ class LocalizationManager(QObject):
                 local_raw = self._read_local_raw_data()
                 if local_raw is not None and local_raw == remote_data:
                     logger.info("Local translations are already up-to-date.")
-                    msg = self.tr(
-                        "Settings.Notify.LangUpToDate",
-                        "Translations are already up-to-date.",
-                    )
-                    return (True, msg, False)
+                    return self._refresh_result(remote_data)
                 logger.info("New translations detected. Updating local file...")
                 with atomic_write(LOCAL_FILE_PATH, newline="\n") as f:
                     json.dump(remote_data, f, indent=4, ensure_ascii=False)
-                with self._lock:
-                    merged = self._merge_translations(remote_data)
-                    already_loaded = merged == self.data
-                if already_loaded:
-                    msg = self.tr(
-                        "Settings.Notify.LangUpToDate",
-                        "Translations are already up-to-date.",
-                    )
-                    return (True, msg, False)
-                msg = self.tr(
-                    "Settings.Notify.LangUpdated",
-                    "Translations updated successfully!",
-                )
-                return (True, msg, True)
+                return self._refresh_result(remote_data)
             else:
                 logger.warning(
                     "Remote translation payload failed schema validation or is not a dictionary."
@@ -762,6 +745,22 @@ class LocalizationManager(QObject):
         except (requests.RequestException, OSError, ValueError) as e:
             logger.warning(f"Could not check for translation updates: {e}")
             return (False, str(e), False)
+
+    def _refresh_result(self, saved: dict) -> tuple[bool, str, bool]:
+        """Result for a language file that is on disk, but may not be in use yet."""
+        with self._lock:
+            restart_needed = self._merge_translations(saved) != self.data
+        if restart_needed:
+            msg = self.tr(
+                "Settings.Notify.LangUpdated",
+                "Translations updated successfully!",
+            )
+        else:
+            msg = self.tr(
+                "Settings.Notify.LangUpToDate",
+                "Translations are already up-to-date.",
+            )
+        return (True, msg, restart_needed)
 
     @Slot(object)
     def _on_remote_update_finished(self, result: tuple[bool, str, bool]):
