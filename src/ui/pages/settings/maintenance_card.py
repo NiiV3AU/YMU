@@ -480,6 +480,7 @@ class MaintenanceCard(SettingsCard):
             parent=self,
         )
         dialog.exec()
+        dialog.deleteLater()
 
     @Slot()
     def _on_open_appdata_clicked(self) -> None:

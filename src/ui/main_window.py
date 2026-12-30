@@ -379,6 +379,7 @@ class MainWindow(QMainWindow):
             parent=self,
         )
         dialog.exec()
+        dialog.deleteLater()
 
     @Slot()
     def show_download_page(self) -> None:
