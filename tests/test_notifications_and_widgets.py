@@ -425,3 +425,28 @@ def test_animated_button_refresh_clip_radius_matches_qss(
     # A 10px rounded rect clip leaves corner pixel (1, 1) outside the rounded path
     assert not btn._clip_path.contains(QPointF(1.0, 1.0))
     assert RADIUS_MD == 10
+
+
+def test_toggle_switch_ignores_other_mouse_buttons_and_a_held_key(
+    qtbot: QtBot,
+) -> None:
+    toggle = ToggleSwitch()
+    qtbot.addWidget(toggle)
+    toggled: list[bool] = []
+    toggle.toggled.connect(toggled.append)
+
+    for button in (Qt.MouseButton.RightButton, Qt.MouseButton.MiddleButton):
+        qtbot.mouseClick(toggle, button)
+    assert toggled == []
+
+    for repeat in (False, True, True):
+        toggle.keyPressEvent(
+            QKeyEvent(
+                QKeyEvent.Type.KeyPress,
+                Qt.Key.Key_Space,
+                Qt.KeyboardModifier.NoModifier,
+                " ",
+                repeat,
+            )
+        )
+    assert toggled == [True]

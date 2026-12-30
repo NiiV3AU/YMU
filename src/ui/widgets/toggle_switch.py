@@ -211,6 +211,9 @@ class ToggleSwitch(QWidget):
     def mousePressEvent(self, event):
         if not self.isEnabled() or not self._interactive:
             return
+        if event.button() != Qt.MouseButton.LeftButton:
+            super().mousePressEvent(event)
+            return
         event.accept()
         self.setChecked(not self.isChecked())
 
@@ -220,7 +223,8 @@ class ToggleSwitch(QWidget):
             return
         if event.key() in (Qt.Key.Key_Space, Qt.Key.Key_Enter, Qt.Key.Key_Return):
             event.accept()
-            self.setChecked(not self.isChecked())
+            if not event.isAutoRepeat():
+                self.setChecked(not self.isChecked())
         else:
             super().keyPressEvent(event)
 
