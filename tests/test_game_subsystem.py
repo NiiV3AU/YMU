@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from core.config import get_config
 from core.game.commandline import (
     ELEVATED_DISABLE_FLAG,
     ELEVATED_ENABLE_FLAG,
@@ -25,7 +26,7 @@ from core.game.launcher import (
     launch_game,
     start_game_from_dir,
 )
-from core.menu_modes import get_mode
+from core.menu_modes import MODES, get_mode
 from core.win32.api import WAIT_TIMEOUT
 from core.win32.process import explorer_path
 
@@ -143,6 +144,39 @@ def test_start_game_from_dir_no_exe(tmp_path: Path) -> None:
     mode = get_mode("legacy")
     with pytest.raises(FileNotFoundError, match="no_exe_found"):
         start_game_from_dir(str(tmp_path), mode)
+
+
+@pytest.mark.parametrize(
+    ("files", "usable_for"),
+    [
+        (["PlayGTAV.exe", "GTA5.exe"], {"legacy"}),
+        (["PlayGTAV.exe", "GTA5_Enhanced.exe"], {"enhanced"}),
+        (["GTA5.exe", "GTA5_Enhanced.exe"], {"legacy", "enhanced"}),
+        (["PlayGTAV.exe"], {"legacy", "enhanced"}),
+    ],
+)
+def test_custom_folder_of_the_other_edition_is_not_used(
+    tmp_path: Path, files: list[str], usable_for: set[str]
+) -> None:
+    for name in files:
+        (tmp_path / name).touch()
+    get_config().set("paths.gta_dir", str(tmp_path))
+    with (
+        patch("core.game.launcher.find_gta_pid", return_value=None),
+        patch("core.menu_modes.get_install_dir", return_value=None),
+        patch("os.startfile") as mock_start,
+    ):
+        for mode in MODES.values():
+            mock_start.reset_mock()
+            if mode.key in usable_for:
+                assert get_gta_directory(mode) == str(tmp_path)
+                launch_game(LauncherKind.CUSTOM, mode, str(tmp_path))
+                mock_start.assert_called_once()
+            else:
+                assert get_gta_directory(mode) is None
+                with pytest.raises(FileNotFoundError, match="no_exe_found"):
+                    launch_game(LauncherKind.CUSTOM, mode, str(tmp_path))
+                mock_start.assert_not_called()
 
 
 def test_get_gta_directory_and_invalidation() -> None:
