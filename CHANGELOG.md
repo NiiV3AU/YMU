@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed the rate-limit message not appearing when GitHub answers a check with HTTP 429. YMU only reported that the check had failed.
 - Fixed `-nobattleye` and FSL status using a remembered GTA V folder while the game runs from a different one.
 - Fixed dialog tabs shifting by a few pixels when another tab is selected.
-- Shortened the freeze while switching themes by about a quarter.
+- Shortened the freeze while switching themes by about a fifth.
 - Fixed the green focus border staying on dropdowns, Lua lists, and license texts after a mouse click. It now appears for keyboard focus only, and clicking another control releases a clicked list.
 - Matched the license text background to the About dialog.
 - Fixed "Update" failing again and again after GitHub had replaced the release in the meantime. YMU now checks for the current release before it retries.
