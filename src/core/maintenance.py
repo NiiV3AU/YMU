@@ -97,12 +97,12 @@ def get_fsl_status(gta_dir: str | None) -> FslStatus:
     return FslStatus.MISSING
 
 
-def bulk_toggle_scripts(mode: MenuMode, disable: bool) -> int:
+def bulk_toggle_scripts(mode: MenuMode, disable: bool) -> tuple[int, list[str]]:
     """Moves all Lua scripts to the disabled/ directory (disable=True) or back (disable=False).
 
     Delegates to lua_manager.bulk_toggle_scripts.
 
     Returns:
-        int: Number of script files moved.
+        tuple of (number of moved scripts, display names of scripts that stayed).
     """
     return lua_manager.bulk_toggle_scripts(mode, disable)

@@ -100,12 +100,10 @@ def test_bulk_toggle_scripts(lua_dirs: tuple[str, str, str]) -> None:
     mock_mode.scripts_dir = scripts_dir
     mock_mode.disabled_scripts_dir = disabled_dir
 
-    moved = maintenance.bulk_toggle_scripts(mock_mode, disable=True)
-    assert moved == 3
+    assert maintenance.bulk_toggle_scripts(mock_mode, disable=True) == (3, [])
     assert len(os.listdir(disabled_dir)) == 3
 
-    moved = maintenance.bulk_toggle_scripts(mock_mode, disable=False)
-    assert moved == 3
+    assert maintenance.bulk_toggle_scripts(mock_mode, disable=False) == (3, [])
     assert len(os.listdir(scripts_dir)) == 4  # 3 lua files + 1 disabled folder
 
 
@@ -129,55 +127,81 @@ def test_path_traversal_rejected(lua_dirs: tuple[str, str, str]) -> None:
         assert not lua_manager.disable_script(scripts_dir, disabled_dir, bad)
 
 
-def test_move_oserror_returns_false_cleanly(
+def _write(directory: str, name: str, content: str) -> str:
+    os.makedirs(directory, exist_ok=True)
+    path = os.path.join(directory, name)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(content)
+    return path
+
+
+def _read(path: str) -> str:
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
+def _mode(scripts_dir: str, disabled_dir: str) -> MagicMock:
+    mode = MagicMock(spec=MenuMode)
+    mode.scripts_dir = scripts_dir
+    mode.disabled_scripts_dir = disabled_dir
+    return mode
+
+
+@pytest.mark.parametrize("disabled_name", ["dup.lua", "DUP.lua"])
+@pytest.mark.parametrize("enable", [True, False])
+@pytest.mark.parametrize("bulk", [True, False])
+def test_move_never_replaces_a_script_of_the_same_name(
+    lua_dirs: tuple[str, str, str], disabled_name: str, enable: bool, bulk: bool
+) -> None:
+    """A name that exists in both folders keeps both files and is reported as failed."""
+    _, scripts_dir, disabled_dir = lua_dirs
+    active_file = _write(scripts_dir, "dup.lua", "-- active version")
+    disabled_file = _write(disabled_dir, disabled_name, "-- disabled version")
+
+    if bulk:
+        moved, failed = maintenance.bulk_toggle_scripts(
+            _mode(scripts_dir, disabled_dir), disable=not enable
+        )
+        assert moved == 0
+        assert [name.lower() for name in failed] == ["dup"]
+    else:
+        move = lua_manager.enable_script if enable else lua_manager.disable_script
+        assert not move(scripts_dir, disabled_dir, "dup")
+
+    assert _read(active_file) == "-- active version"
+    assert _read(disabled_file) == "-- disabled version"
+
+
+def test_script_open_in_another_program_is_not_duplicated(
     lua_dirs: tuple[str, str, str],
 ) -> None:
-    """Enabling or disabling a script returns False cleanly if shutil.move raises OSError."""
+    """A move that is refused leaves the script in one folder only."""
     _, scripts_dir, disabled_dir = lua_dirs
-    os.makedirs(scripts_dir, exist_ok=True)
-    os.makedirs(disabled_dir, exist_ok=True)
+    script_file = _write(scripts_dir, "open.lua", "-- lua")
 
-    active_file = os.path.join(scripts_dir, "dup.lua")
-    disabled_file = os.path.join(disabled_dir, "dup.lua")
-    with open(active_file, "w", encoding="utf-8") as f:
-        f.write("-- active version")
-    with open(disabled_file, "w", encoding="utf-8") as f:
-        f.write("-- disabled version")
+    # Python opens files without FILE_SHARE_DELETE, like many editors do.
+    with open(script_file, encoding="utf-8"):
+        assert not lua_manager.disable_script(scripts_dir, disabled_dir, "open")
 
-    with patch("core.lua_manager.shutil.move", side_effect=OSError("locked")):
-        assert not lua_manager.disable_script(scripts_dir, disabled_dir, "dup")
-        assert not lua_manager.enable_script(scripts_dir, disabled_dir, "dup")
+    assert os.path.exists(script_file)
+    assert os.listdir(disabled_dir) == []
 
 
-def test_bulk_toggle_continues_when_single_move_fails(
+def test_bulk_toggle_reports_scripts_that_stayed(
     lua_dirs: tuple[str, str, str],
 ) -> None:
-    """bulk_toggle_scripts logs and skips a file that fails to move while moving the rest."""
+    """bulk_toggle_scripts names a script it could not move and still moves the rest."""
     _, scripts_dir, disabled_dir = lua_dirs
-    os.makedirs(scripts_dir, exist_ok=True)
-    os.makedirs(disabled_dir, exist_ok=True)
+    locked_file = _write(scripts_dir, "locked.lua", "-- lua")
+    _write(scripts_dir, "clean.lua", "-- lua")
 
-    with open(os.path.join(scripts_dir, "conflict.lua"), "w", encoding="utf-8") as f:
-        f.write("-- active")
-    with open(os.path.join(scripts_dir, "clean.lua"), "w", encoding="utf-8") as f:
-        f.write("-- clean")
+    with open(locked_file, encoding="utf-8"):
+        result = maintenance.bulk_toggle_scripts(
+            _mode(scripts_dir, disabled_dir), disable=True
+        )
 
-    mock_mode = MagicMock(spec=MenuMode)
-    mock_mode.scripts_dir = scripts_dir
-    mock_mode.disabled_scripts_dir = disabled_dir
-
-    real_move = lua_manager.shutil.move
-
-    def flaky_move(src: str, dst: str) -> str:
-        if src.endswith("conflict.lua"):
-            raise OSError("File in use")
-        return real_move(src, dst)
-
-    with patch("core.lua_manager.shutil.move", side_effect=flaky_move):
-        moved = maintenance.bulk_toggle_scripts(mock_mode, disable=True)
-
-    assert moved == 1
-    assert os.path.exists(os.path.join(scripts_dir, "conflict.lua"))
+    assert result == (1, ["locked"])
+    assert os.path.exists(locked_file)
     assert os.path.exists(os.path.join(disabled_dir, "clean.lua"))
 
 

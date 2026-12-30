@@ -463,6 +463,35 @@ def test_lua_single_move_failure_notifies_error(
         bus.notify_requested.disconnect()
 
 
+def test_lua_bulk_toggle_names_scripts_that_stayed(
+    qtbot: QtBot,
+    settings_page: SettingsPage,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Safe Mode reports a script it could not move next to the number of moved ones."""
+    from ui.app_bus import get_app_bus
+
+    notified: list[tuple[str, str]] = []
+    bus = get_app_bus()
+    bus.notify_requested.connect(
+        lambda title, msg, icon_type="info", **_kw: notified.append((icon_type, msg))
+    )
+    try:
+        monkeypatch.setattr(
+            "ui.pages.settings.lua_card.bulk_toggle_scripts",
+            lambda *_a, **_kw: (2, ["locked", *(f"script_{i}" for i in range(60))]),
+        )
+        settings_page.lua_card._start_bulk_toggle(disable=True)
+        qtbot.waitUntil(lambda: len(notified) >= 2, timeout=1500)
+        assert [icon_type for icon_type, _ in notified] == ["info", "error"]
+        assert "2" in notified[0][1]
+        assert "locked" in notified[1][1]
+        assert "script_59" not in notified[1][1]
+        assert "+53" in notified[1][1]
+    finally:
+        bus.notify_requested.disconnect()
+
+
 def test_paths_card_alignment_and_nobattleye_check_race_guard(
     qtbot: QtBot,
     settings_page: SettingsPage,

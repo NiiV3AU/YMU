@@ -39,6 +39,9 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# A toast taller than the window is closed before it becomes visible.
+_MAX_NAMES_IN_TOAST = 8
+
 
 class LuaManagerCard(SettingsCard):
     """Settings card managing Lua script loading, auto-reload, and enabled/disabled states."""
@@ -562,14 +565,21 @@ class LuaManagerCard(SettingsCard):
                 self._refresh_lua_lists(animate=False)
 
         if failed:
-            self.notify(
-                self.loc_manager.tr("Common.Error", "Error"),
-                self.loc_manager.tr(
-                    "Settings.Notify.LuaMoveFailed",
-                    "Failed to move Lua script: {0}",
-                ).format(", ".join(failed)),
-                icon_type="error",
-            )
+            self._notify_move_failed(failed)
+
+    def _notify_move_failed(self, names: list[str]) -> None:
+        shown = ", ".join(names[:_MAX_NAMES_IN_TOAST])
+        hidden_count = len(names) - _MAX_NAMES_IN_TOAST
+        if hidden_count > 0:
+            shown += f" … (+{hidden_count})"
+        self.notify(
+            self.loc_manager.tr("Common.Error", "Error"),
+            self.loc_manager.tr(
+                "Settings.Notify.LuaMoveFailed",
+                "Could not move script(s):\n{0}",
+            ).format(shown),
+            icon_type="error",
+        )
 
     @Slot(Exception)
     def _on_move_scripts_error(self, error: Exception) -> None:
@@ -599,9 +609,9 @@ class LuaManagerCard(SettingsCard):
     @staticmethod
     def _run_bulk_toggle_scripts(
         mode_key: str, mode: MenuMode, *, disable: bool
-    ) -> tuple[str, bool, int]:
-        moved = bulk_toggle_scripts(mode, disable=disable)
-        return (mode_key, disable, moved)
+    ) -> tuple[str, bool, int, list[str]]:
+        moved, failed = bulk_toggle_scripts(mode, disable=disable)
+        return (mode_key, disable, moved, failed)
 
     def _start_bulk_toggle(self, *, disable: bool) -> None:
         mode = self.get_mode()
@@ -622,8 +632,10 @@ class LuaManagerCard(SettingsCard):
             self._refresh_lua_lists(animate=False)
 
     @Slot(object)
-    def _on_bulk_toggle_finished(self, result: tuple[str, bool, int]) -> None:
-        mode_key, disable, moved = result
+    def _on_bulk_toggle_finished(
+        self, result: tuple[str, bool, int, list[str]]
+    ) -> None:
+        mode_key, disable, moved, failed = result
         if mode_key == self.get_mode().key:
             self._refresh_lua_lists(animate=False)
         if moved > 0:
@@ -640,6 +652,8 @@ class LuaManagerCard(SettingsCard):
                 self.loc_manager.tr(msg_key, msg_default).format(moved),
                 icon_type=icon_type,
             )
+        if failed:
+            self._notify_move_failed(failed)
 
     @Slot(Exception)
     def _on_bulk_toggle_error(self, error: Exception) -> None:

@@ -3,7 +3,6 @@
 # (Legacy or Enhanced, see menu_modes.py) is being managed.
 import logging
 import os
-import shutil
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -64,6 +63,16 @@ def get_scripts(scripts_dir: str, disabled_dir: str) -> dict[str, list[str]]:
     return {"enabled": enabled_display, "disabled": disabled_display}
 
 
+def _move_script(src: str, dest: str) -> None:
+    """Moves a script and raises FileExistsError if `dest` is already taken.
+
+    shutil.move() is not an option: when the rename is refused it copies instead,
+    which replaces another script of the same name, and it leaves a second copy
+    behind if the source is open in another program.
+    """
+    os.rename(src, dest)
+
+
 def enable_script(scripts_dir: str, disabled_dir: str, filename: str) -> bool:
     """Moves a script from the 'disabled' folder to the 'scripts' folder."""
     if not _is_safe_filename(filename):
@@ -83,7 +92,7 @@ def enable_script(scripts_dir: str, disabled_dir: str, filename: str) -> bool:
 
     try:
         os.makedirs(scripts_dir, exist_ok=True)
-        shutil.move(src, dest)
+        _move_script(src, dest)
         logger.info(f"Enabled script: {actual_filename}")
         return True
     except OSError:
@@ -110,7 +119,7 @@ def disable_script(scripts_dir: str, disabled_dir: str, filename: str) -> bool:
 
     try:
         os.makedirs(disabled_dir, exist_ok=True)
-        shutil.move(src, dest)
+        _move_script(src, dest)
         logger.info(f"Disabled script: {actual_filename}")
         return True
     except OSError:
@@ -118,34 +127,31 @@ def disable_script(scripts_dir: str, disabled_dir: str, filename: str) -> bool:
         return False
 
 
-def bulk_toggle_scripts(mode: "MenuMode", disable: bool) -> int:
+def bulk_toggle_scripts(mode: "MenuMode", disable: bool) -> tuple[int, list[str]]:
     """Moves all Lua scripts to the disabled/ directory (disable=True) or back (disable=False).
 
     Returns:
-        int: Number of script files moved.
+        tuple of (number of moved scripts, display names of scripts that stayed).
+    Raises OSError if the folders cannot be read or created.
     """
     src_dir = mode.scripts_dir if disable else mode.disabled_scripts_dir
     dst_dir = mode.disabled_scripts_dir if disable else mode.scripts_dir
 
     if not os.path.isdir(src_dir):
-        return 0
+        return 0, []
 
-    try:
-        os.makedirs(dst_dir, exist_ok=True)
-        entries = os.listdir(src_dir)
-    except OSError as e:
-        logger.warning("Could not access Lua script directories (%s): %s", src_dir, e)
-        return 0
+    os.makedirs(dst_dir, exist_ok=True)
 
     moved_count = 0
+    failed: list[str] = []
 
-    for item in entries:
+    for item in os.listdir(src_dir):
         if item.lower().endswith(".lua"):
             src_file = os.path.join(src_dir, item)
             dst_file = os.path.join(dst_dir, item)
             if os.path.isfile(src_file):
                 try:
-                    shutil.move(src_file, dst_file)
+                    _move_script(src_file, dst_file)
                     moved_count += 1
                     logger.info(
                         "%s script: %s -> %s",
@@ -155,5 +161,6 @@ def bulk_toggle_scripts(mode: "MenuMode", disable: bool) -> int:
                     )
                 except OSError as e:
                     logger.warning("Failed to move script %s: %s", src_file, e)
+                    failed.append(item[:-4])
 
-    return moved_count
+    return moved_count, failed
