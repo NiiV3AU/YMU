@@ -9,6 +9,7 @@ import time
 from collections.abc import Callable
 from ctypes import wintypes
 
+from core.change_log import ChangeLog
 from core.win32.api import (
     ERROR_ACCESS_DENIED,
     ERROR_ALREADY_EXISTS,
@@ -34,6 +35,7 @@ from core.win32.api import (
 from core.win32.handles import WinHandle
 
 logger = logging.getLogger(__name__)
+_scan_log = ChangeLog(logger)
 
 BATTLEYE_EXECUTABLES = ("beservice.exe", "beservice_x64.exe")
 MUTEX_NAME = "Local\\YMU_SingleInstance_Mutex"
@@ -178,7 +180,11 @@ def find_gta_pid(
     try:
         for pid, name in fn():
             if name and name.lower() in targets:
-                logger.info(f"Found process by name: '{name}' with PID: {pid}")
+                _scan_log.log(
+                    logging.INFO,
+                    targets,
+                    f"Found process by name: '{name}' with PID: {pid}",
+                )
                 return pid
     except Exception:
         logger.exception(
@@ -187,7 +193,7 @@ def find_gta_pid(
         if raise_on_error:
             raise
 
-    logger.debug(f"No process matching {targets} found.")
+    _scan_log.log(logging.DEBUG, targets, f"No process matching {targets} found.")
     return None
 
 

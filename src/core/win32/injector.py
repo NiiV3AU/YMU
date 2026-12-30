@@ -9,6 +9,7 @@ from collections.abc import Callable
 from ctypes import wintypes
 from enum import StrEnum
 
+from core.change_log import ChangeLog
 from core.win32 import _ymu_inject
 from core.win32.api import (
     ERROR_ACCESS_DENIED,
@@ -28,6 +29,7 @@ from core.win32.handles import WinHandle
 from core.win32.process import pid_exists, query_image_path
 
 logger = logging.getLogger(__name__)
+_scan_log = ChangeLog(logger)
 
 # PE COFF machine types. GTA V (both Legacy and Enhanced) is 64-bit only, so a
 # YimMenu DLL must be AMD64; a 32-bit (I386) DLL cannot load into the game.
@@ -186,6 +188,13 @@ def is_dll_loaded_in_process(
     start = time.monotonic()
     can_query_modules = False
 
+    def report(level: int, message: str) -> None:
+        # Without a timeout this is the scan that runs every second.
+        if timeout > 0:
+            logger.log(level, message)
+        else:
+            _scan_log.log(logging.DEBUG, target, message)
+
     def _wait_poll_interval() -> bool:
         if cancel_event is not None:
             if cancel_event.wait(0.2):
@@ -203,14 +212,10 @@ def is_dll_loaded_in_process(
             return False
 
         if not _check_pid(pid):
-            if timeout > 0:
-                logger.warning(
-                    f"Process PID {pid} terminated during module verification."
-                )
-            else:
-                logger.debug(
-                    f"Process PID {pid} terminated during module verification."
-                )
+            report(
+                logging.WARNING,
+                f"Process PID {pid} terminated during module verification.",
+            )
             return False
 
         h_proc = kernel32.OpenProcess(
@@ -221,14 +226,10 @@ def is_dll_loaded_in_process(
         if not h_proc:
             err = get_last_win32_error()
             if err == ERROR_ACCESS_DENIED:
-                if timeout > 0:
-                    logger.warning(
-                        f"OpenProcess for PID {pid} returned ERROR_ACCESS_DENIED; query rights restricted."
-                    )
-                else:
-                    logger.debug(
-                        f"OpenProcess for PID {pid} returned ERROR_ACCESS_DENIED; query rights restricted."
-                    )
+                report(
+                    logging.WARNING,
+                    f"OpenProcess for PID {pid} returned ERROR_ACCESS_DENIED; query rights restricted.",
+                )
                 return None
             if time.monotonic() - start >= timeout:
                 break
@@ -271,10 +272,10 @@ def is_dll_loaded_in_process(
                             psapi.GetModuleFileNameExW(h_proc, h_mod, buf, len(buf))
                             and os.path.basename(buf.value).lower() == target
                         ):
-                            if timeout > 0:
-                                logger.info(
-                                    f"Verified module '{target}' in memory of PID {pid}: {buf.value}"
-                                )
+                            report(
+                                logging.INFO,
+                                f"Verified module '{target}' in memory of PID {pid}: {buf.value}",
+                            )
                             return True
             except (OSError, IndexError) as e:
                 logger.debug(f"Could not inspect modules for PID {pid}: {e}")
@@ -288,22 +289,16 @@ def is_dll_loaded_in_process(
         if not _check_pid(pid):
             return False
 
-        if timeout > 0:
-            logger.warning(
-                f"Could not query modules for PID {pid} (insufficient query rights)."
-            )
-        else:
-            logger.debug(
-                f"Could not query modules for PID {pid} (insufficient query rights)."
-            )
+        report(
+            logging.WARNING,
+            f"Could not query modules for PID {pid} (insufficient query rights).",
+        )
         return None
 
-    if timeout > 0:
-        logger.warning(
-            f"Module verification timed out: '{target}' was NOT found in PID {pid}'s module list."
-        )
-    else:
-        logger.debug(f"Module '{target}' was not found in PID {pid}'s module list.")
+    report(
+        logging.WARNING,
+        f"Module '{target}' was not found in PID {pid}'s module list.",
+    )
     return False
 
 

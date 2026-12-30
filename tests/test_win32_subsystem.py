@@ -1,5 +1,7 @@
 """Unit tests for the modularized core.win32 subsystem (api, handles, process, injector)."""
 
+import logging
+import os
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -18,6 +20,7 @@ from core.win32.injector import (
     InjectionError,
     InjectionFailureReason,
     _classify_win32_error,
+    is_dll_loaded_in_process,
 )
 from core.win32.process import (
     acquire_single_instance_mutex,
@@ -388,3 +391,28 @@ class TestSecondStart:
         code, boxes, _user32 = start([ERROR_ACCESS_DENIED])
         assert code == 0
         assert "already running" in boxes[0]
+
+
+def test_repeated_process_scan_logs_only_changes(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """The scan runs every second and must not push older entries out of ymu.log."""
+    pid = os.getpid()
+    game = "scan_log_test.exe"
+    loaded, missing = "kernel32.dll", "scan_log_test.dll"
+
+    def scan(processes: list[tuple[int, str]]) -> None:
+        for _ in range(20):
+            find_gta_pid((game,), iter_func=lambda: processes)
+            for dll in (loaded, missing):
+                is_dll_loaded_in_process(pid, dll, timeout=0.0)
+
+    caplog.set_level(logging.DEBUG)
+    scan([])
+    scan([(pid, game)])
+    scan([])
+
+    messages = [r.getMessage() for r in caplog.records]
+    assert [m.split()[0] for m in messages if game in m] == ["No", "Found", "No"]
+    assert sum(loaded in m for m in messages) == 1
+    assert sum(missing in m for m in messages) == 1
