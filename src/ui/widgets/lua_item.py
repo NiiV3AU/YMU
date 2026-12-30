@@ -618,11 +618,16 @@ class LuaScriptListView(QListView):
         super().leaveEvent(event)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
+        # Windows sends the Enter key of the numeric keypad with KeypadModifier.
+        modifiers = event.modifiers() & ~Qt.KeyboardModifier.KeypadModifier
         if (
             self.isEnabled()
-            and event.modifiers() == Qt.KeyboardModifier.NoModifier
+            and modifiers == Qt.KeyboardModifier.NoModifier
             and event.key() in (Qt.Key.Key_Space, Qt.Key.Key_Return, Qt.Key.Key_Enter)
         ):
+            if event.isAutoRepeat():
+                event.accept()
+                return
             selected = self.selected_scripts()
             if len(selected) > 1:
                 self.batchActionTriggered.emit(selected)

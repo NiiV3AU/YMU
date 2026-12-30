@@ -224,6 +224,32 @@ def test_double_click_and_keyboard_activation_emit_action(
     assert emitted == ["double_click.lua", "key_activate.lua", "key_activate.lua"]
 
 
+@pytest.mark.parametrize(
+    ("key", "modifier"),
+    [
+        (Qt.Key.Key_Return, Qt.KeyboardModifier.NoModifier),
+        (Qt.Key.Key_Space, Qt.KeyboardModifier.NoModifier),
+        (Qt.Key.Key_Enter, Qt.KeyboardModifier.KeypadModifier),
+    ],
+)
+def test_held_key_moves_one_script_and_the_numeric_keypad_works(
+    lua_view: LuaScriptListView, app, key: Qt.Key, modifier: Qt.KeyboardModifier
+) -> None:
+    from PySide6.QtGui import QKeyEvent
+
+    lua_view.set_scripts(["first", "second"])
+    lua_view.setCurrentIndex(lua_view.script_model.index(0))
+    emitted: list[str] = []
+    lua_view.actionTriggered.connect(emitted.append)
+
+    for repeat in (False, True, True):
+        app.sendEvent(
+            lua_view, QKeyEvent(QEvent.Type.KeyPress, key, modifier, "", repeat)
+        )
+
+    assert emitted == ["first"]
+
+
 def test_dynamic_row_height_and_list_height_calculation(
     lua_view: LuaScriptListView,
 ) -> None:
