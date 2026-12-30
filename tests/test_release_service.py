@@ -735,3 +735,33 @@ def test_download_gives_up_after_repeated_failed_resumes(
     assert mock_get.call_count == 1 + release_service._MAX_FAILED_RESUMES
     first.close.assert_called()
     assert list(tmp_path.iterdir()) == []
+
+
+def test_download_removes_partial_files_of_the_same_dll_only(
+    tmp_path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A leftover of a killed download goes away, every other file stays."""
+    monkeypatch.setattr(release_service, "YMU_DLL_DIR", str(tmp_path))
+    kept = [".YimMenuV2.dll.abc.tmp", "YimMenuV2.dll", "notes.tmp"]
+    for name in (".YimMenu.dll.abc.tmp", ".YimMenu.dll.in_use.tmp", *kept):
+        (tmp_path / name).write_bytes(b"partial")
+
+    payload = b"MZ" + b"dll" * 20
+    response = MagicMock(status_code=200)
+    response.headers = {"Content-Length": str(len(payload))}
+    response.iter_content.return_value = [payload]
+    release = ReleaseData(
+        "v1.0",
+        "https://example.com/YimMenu.dll",
+        "YimMenu.dll",
+        checksum=hashlib.sha256(payload).hexdigest(),
+    )
+    with (
+        (tmp_path / ".YimMenu.dll.in_use.tmp").open("rb"),
+        patch("requests.Session.get", return_value=response),
+    ):
+        assert download_and_verify_release(release) == (True, True)
+
+    assert sorted(p.name for p in tmp_path.iterdir()) == sorted(
+        [".YimMenu.dll.in_use.tmp", "YimMenu.dll", *kept]
+    )

@@ -3,6 +3,7 @@
 import abc
 import contextlib
 import copy
+import glob
 import hashlib
 import json
 import logging
@@ -688,6 +689,18 @@ def _iter_resumable(
             current.close()
 
 
+def _remove_partial_downloads(download_path: str) -> None:
+    """Removes what is left of a download during which YMU was ended.
+
+    A temporary file that is still being written cannot be deleted on Windows.
+    """
+    folder, name = os.path.split(download_path)
+    for leftover in glob.glob(f".{name}.*.tmp", root_dir=folder):
+        with contextlib.suppress(OSError):
+            os.remove(os.path.join(folder, leftover))
+            logger.info(f"Removed partial download: {leftover}")
+
+
 def download_and_verify_release(
     release_data: ReleaseData,
     progress_signal: ProgressReporter | None = None,
@@ -728,6 +741,7 @@ def download_and_verify_release(
     tmp_path: str | None = None
 
     try:
+        _remove_partial_downloads(download_path)
         response = _open_download(release_data.download_url, cancel_event)
         stream_hasher = hashlib.sha256()
         try:
