@@ -2,6 +2,7 @@
 
 import ctypes
 import os
+import stat
 import subprocess
 import sys
 from pathlib import Path
@@ -263,6 +264,50 @@ def test_elevated_cli_reports_failure_without_write_access(tmp_path: Path) -> No
         "core.game.commandline._write_temp_and_replace", side_effect=PermissionError
     ):
         assert run_elevated_commandline_cli(argv) == 1
+
+
+@pytest.mark.parametrize(
+    ("before", "enable", "after"),
+    [
+        (b"-width 1\r\n", True, b"-width 1\r\n-nobattleye\r\n"),
+        (b"-width 1\r\n-nobattleye\r\n", False, b"-width 1\r\n"),
+        (b"-nobattleye\r\n", False, None),
+    ],
+)
+def test_read_only_commandline_changes_without_elevation(
+    tmp_path: Path, before: bytes, enable: bool, after: bytes | None
+) -> None:
+    target = tmp_path / "commandline.txt"
+    target.write_bytes(before)
+    target.chmod(stat.S_IREAD)
+    elevate = MagicMock(return_value=False)
+    try:
+        assert set_nobattleye_enabled(str(tmp_path), enable, elevated_func=elevate)
+        elevate.assert_not_called()
+        assert [p.name for p in tmp_path.iterdir()] == (
+            ["commandline.txt"] if after is not None else []
+        )
+        if after is not None:
+            assert target.read_bytes() == after
+            assert not target.stat().st_mode & stat.S_IWRITE
+    finally:
+        if target.exists():
+            target.chmod(stat.S_IWRITE)
+
+
+def test_read_only_attribute_survives_a_refused_replace(tmp_path: Path) -> None:
+    target = tmp_path / "commandline.txt"
+    target.write_bytes(b"-width 1\r\n")
+    target.chmod(stat.S_IREAD)
+    try:
+        with patch("core.game.commandline.os.replace", side_effect=PermissionError):
+            assert not set_nobattleye_enabled(
+                str(tmp_path), True, elevated_func=lambda _path, _enable: False
+            )
+        assert not target.stat().st_mode & stat.S_IWRITE
+        assert [p.name for p in tmp_path.iterdir()] == ["commandline.txt"]
+    finally:
+        target.chmod(stat.S_IWRITE)
 
 
 def test_elevated_toggle_uses_self_elevation_and_restore_nuitka_env(

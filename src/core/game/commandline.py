@@ -4,11 +4,13 @@ import ctypes
 import logging
 import os
 import re
+import stat
 import subprocess
 import sys
 import threading
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Generator, Sequence
+from contextlib import contextmanager, suppress
 from ctypes import wintypes
 
 from core.paths import is_compiled, strip_nuitka_env
@@ -239,6 +241,23 @@ def _cleanup_temp_file(temp_path: str) -> None:
             pass
 
 
+@contextmanager
+def _read_only_lifted(path: str) -> Generator[None]:
+    """Clears the read-only attribute for a change and restores it afterwards.
+
+    The attribute also binds administrators, so elevation cannot replace this.
+    """
+    if not os.path.isfile(path) or os.stat(path).st_mode & stat.S_IWRITE:
+        yield
+        return
+    os.chmod(path, stat.S_IWRITE)
+    try:
+        yield
+    finally:
+        with suppress(OSError):
+            os.chmod(path, stat.S_IREAD)
+
+
 def _write_temp_and_replace(path: str, content: str, encoding: str) -> None:
     temp_path = f"{path}.{os.getpid()}.{uuid.uuid4().hex}.tmp"
     try:
@@ -252,7 +271,8 @@ def _write_temp_and_replace(path: str, content: str, encoding: str) -> None:
             f.write(content)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(temp_path, path)
+        with _read_only_lifted(path):
+            os.replace(temp_path, path)
     except Exception:
         _cleanup_temp_file(temp_path)
         raise
@@ -301,7 +321,8 @@ def _apply_nobattleye(path: str, *, enable: bool) -> bool:
             )
             logger.info(f"Removed -nobattleye from {path}")
         else:
-            os.remove(path)
+            with _read_only_lifted(path):
+                os.remove(path)
             logger.info(f"Removed empty commandline.txt at {path}")
         return True
     except PermissionError:
