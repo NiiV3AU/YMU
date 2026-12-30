@@ -115,6 +115,7 @@ class InjectPage(QWidget):
         self._injected_dll_name: str | None = None
         self._module_misses = 0
         self._inject_precheck_active = False
+        self._battleye_active = False
         self._last_launcher_key = get_config().get_launcher() or ""
 
         self.info_button = StatefulButton(
@@ -826,6 +827,7 @@ class InjectPage(QWidget):
             self._update_ui_for_state()
             return
 
+        self._battleye_active = battleye_running
         if battleye_running:
             self.process_checker_timer.stop()
             try:
@@ -942,8 +944,9 @@ class InjectPage(QWidget):
         """BattlEye is active. Warn about the ban risk and let the user choose —
         YMU never blocks a deliberate decision. Returns True to inject anyway.
 
-        Offers a third 'How to disable' choice that opens the Risks page and
-        does not inject. The safe option (Cancel) is the default.
+        Offers a third 'How to disable' choice that opens the BattlEye switch on
+        the Settings page and does not inject. The safe option (Cancel) is the
+        default.
         """
         tr = self.loc_manager.tr
         box = QMessageBox(self)
@@ -975,7 +978,7 @@ class InjectPage(QWidget):
 
         clicked = box.clickedButton()
         if clicked is learn:
-            self.app_bus.navigate("risks")
+            self._navigate_to_battleye_switch()
             return False
         return clicked is proceed
 
@@ -1121,6 +1124,10 @@ class InjectPage(QWidget):
     def _navigate_to_download(self) -> None:
         self.app_bus.navigate("download")
 
+    @Slot()
+    def _navigate_to_battleye_switch(self) -> None:
+        self.app_bus.navigate("battleye")
+
     def _launch_error_message(self, error: Exception) -> str | None:
         """Translates launch-specific semantic exceptions on the GUI thread."""
         return map_launch_error(error, self.loc_manager)
@@ -1173,6 +1180,20 @@ class InjectPage(QWidget):
             isinstance(actual_error, OSError)
             and getattr(actual_error, "winerror", None) == ERROR_ACCESS_DENIED
         ):
+            if self._battleye_active:
+                # BattlEye is the likely cause, and a restart as administrator
+                # would only repeat the error (issue #17).
+                self._notify(
+                    self.loc_manager.tr("Common.Error", "Permission Error"),
+                    self.loc_manager.tr("Inject.BattlEye.Warn"),
+                    icon_type="error",
+                    duration=12000,
+                    action_text=self.loc_manager.tr(
+                        "Inject.BattlEye.Learn", "How to disable"
+                    ),
+                    action_callback=self._navigate_to_battleye_switch,
+                )
+                return
             if process_manager.is_admin():
                 # Already elevated — admin rights are not the problem, so a
                 # "Restart as Admin" loop (issue #17) would never resolve it.

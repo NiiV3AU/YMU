@@ -413,6 +413,9 @@ class MainWindow(QMainWindow):
             self.show_risks_page()
         elif target in ("settings", "preferences"):
             self.show_settings_page()
+        elif target == "battleye":
+            self.show_settings_page()
+            self.settings_page.scroll_to_battleye_switch()
 
     def _setup_mode_switch(self, layout: QVBoxLayout) -> None:
         """Builds the Legacy/Enhanced edition switch at the bottom of the sidebar."""

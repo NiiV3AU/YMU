@@ -195,6 +195,10 @@ class SettingsPage(QWidget):
     def _refresh_lua_lists(self, *, animate: bool = False) -> None:
         self.lua_card._refresh_lua_lists(animate=animate)
 
+    def scroll_to_battleye_switch(self) -> None:
+        """Bring the card with the -nobattleye switch into view."""
+        self.scroll_area.ensureWidgetVisible(self.paths_card)
+
     def sync_all_from_disk(self) -> None:
         self.paths_card._update_nobattleye_toggle_state()
         self.maintenance_card.sync_settings_from_disk()

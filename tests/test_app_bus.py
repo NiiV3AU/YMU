@@ -269,6 +269,36 @@ def test_lua_card_refresh_during_running_scan_shows_newest_state(
     assert not card._refresh_worker_pending
 
 
+def test_battleye_target_shows_the_switch_on_the_settings_page(
+    qtbot: QtBot,
+    dark_theme: ThemeManager,
+    worker_manager: WorkerManager,
+    loc_manager: LocalizationManager,
+) -> None:
+    """The switch sits below the fold, so the page has to scroll to it."""
+    from ui.main_window import MainWindow
+
+    bus = AppBus()
+    window = MainWindow(
+        theme_manager=dark_theme,
+        worker_manager=worker_manager,
+        loc_manager=loc_manager,
+        auto_check=False,
+        app_bus=bus,
+    )
+    qtbot.addWidget(window)
+    window.show()
+    bus.navigate("battleye")
+
+    toggle = window.settings_page.nobattleye_toggle
+    qtbot.waitUntil(
+        lambda: (
+            window.content_stack.currentWidget() is window.settings_page
+            and toggle.visibleRegion().boundingRect().size() == toggle.size()
+        )
+    )
+
+
 def test_main_window_mode_toggle_emits_app_bus_mode_changed(
     qtbot: QtBot,
     dark_theme: ThemeManager,

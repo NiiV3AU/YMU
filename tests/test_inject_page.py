@@ -642,6 +642,39 @@ def test_on_task_error_detects_access_denied_by_winerror_locale_independently(
     assert "Restart as Admin" in str(mock_notify.call_args.kwargs.get("action_text"))
 
 
+def test_access_denied_with_battleye_running_offers_no_admin_restart(
+    qtbot: QtBot,
+) -> None:
+    """A restart as administrator does not help while BattlEye runs (issue #17)."""
+    page = _create_mock_inject_page(qtbot)
+    denied = PermissionError("VirtualAllocEx failed [5]")
+
+    def refused_injection(battleye: bool) -> dict:
+        page.gta_pid = 4444
+        page._set_state(InjectPage.STATE_APP_RUNNING)
+        with (
+            patch.object(page, "_confirm_battleye_override", return_value=True),
+            patch("core.process_manager.is_admin", return_value=False),
+            patch.object(page, "_notify") as mock_notify,
+        ):
+            page._on_inject_precheck_finished(
+                ("legacy", page._scan_serial, battleye, None if battleye else 4444)
+            )
+            page.on_task_error(denied)
+        mock_notify.assert_called_once()
+        return mock_notify.call_args.kwargs
+
+    targets: list[str] = []
+    page.app_bus.navigate_requested.connect(targets.append)
+
+    with_battleye = refused_injection(battleye=True)
+    assert with_battleye["action_text"] == "How to disable"
+    with_battleye["action_callback"]()
+    assert targets == ["battleye"]
+
+    assert refused_injection(battleye=False)["action_text"] == "Restart as Admin"
+
+
 def test_selector_rollback_when_config_save_fails(qtbot: QtBot) -> None:
     """Launcher and DLL selectors revert cleanly when config.set returns False."""
     page = _create_mock_inject_page(qtbot)

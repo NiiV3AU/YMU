@@ -9,7 +9,8 @@ from shiboken6 import Shiboken
 class AppBus(QObject):
     """Central event coordinator. Eliminates direct window() and cross-page attribute coupling."""
 
-    # Navigation: target page name e.g. "inject", "download", "risks", "settings"
+    # Navigation: target page name e.g. "inject", "download", "risks", "settings",
+    # or "battleye" for the -nobattleye switch on the settings page
     navigate_requested = Signal(str)
 
     # Toast notifications: (title, message, icon_type, duration_ms, action_text, action_callback, tag)
