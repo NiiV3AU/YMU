@@ -4,7 +4,6 @@ import logging
 import os
 import re
 import shutil
-import tempfile
 import threading
 import time
 from typing import TYPE_CHECKING
@@ -12,6 +11,7 @@ from typing import TYPE_CHECKING
 import requests
 from PySide6.QtCore import QObject, Qt, Signal, Slot
 
+from core.atomic_file import atomic_write
 from core.config import get_config
 from core.http import http_get
 from core.paths import USER_AGENT, YMU_LANG_DIR, resource_path
@@ -657,7 +657,6 @@ class LocalizationManager(QObject):
         self, cancel_event: threading.Event | None = None
     ) -> tuple[bool, str, bool]:
         """Worker task executed via WorkerManager."""
-        tmp_path: str | None = None
         try:
             urls = [PRIMARY_LANG_URL, FALLBACK_LANG_URL]
             remote_data: object = None
@@ -719,23 +718,8 @@ class LocalizationManager(QObject):
                     )
                     return (True, msg, False)
                 logger.info("New translations detected. Updating local file...")
-                target_dir = os.path.dirname(os.path.abspath(LOCAL_FILE_PATH))
-                os.makedirs(target_dir, exist_ok=True)
-                with tempfile.NamedTemporaryFile(
-                    mode="w",
-                    encoding="utf-8",
-                    newline="\n",
-                    dir=target_dir,
-                    prefix=f".{os.path.basename(LOCAL_FILE_PATH)}.",
-                    suffix=".tmp",
-                    delete=False,
-                ) as f:
-                    tmp_path = f.name
+                with atomic_write(LOCAL_FILE_PATH, newline="\n") as f:
                     json.dump(remote_data, f, indent=4, ensure_ascii=False)
-                    f.flush()
-                    os.fsync(f.fileno())
-                os.replace(tmp_path, LOCAL_FILE_PATH)
-                tmp_path = None
                 with self._lock:
                     merged = self._deep_merge(self.data, remote_data)
                     already_loaded = merged == self.data
@@ -759,12 +743,6 @@ class LocalizationManager(QObject):
         except (requests.RequestException, OSError, ValueError) as e:
             logger.warning(f"Could not check for translation updates: {e}")
             return (False, str(e), False)
-        finally:
-            if tmp_path is not None and os.path.exists(tmp_path):
-                try:
-                    os.remove(tmp_path)
-                except OSError:
-                    pass
 
     @Slot(object)
     def _on_remote_update_finished(self, result: tuple[bool, str, bool]):

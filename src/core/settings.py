@@ -6,11 +6,11 @@ import json
 import logging
 import os
 import shutil
-import tempfile
 import threading
 from collections import OrderedDict
 from typing import Any
 
+from core.atomic_file import atomic_write
 from core.paths import YIMMENU_SETTINGS_FILE_PATH
 
 logger = logging.getLogger(__name__)
@@ -165,26 +165,10 @@ def set_setting(
             logger.error(f"Error traversing settings dict: {e}")
             return False
 
-        parent_dir = os.path.dirname(os.path.abspath(settings_file))
         cache_key = _cache_key(settings_file)
-        temp_file: str | None = None
         try:
-            os.makedirs(parent_dir, exist_ok=True)
-            with tempfile.NamedTemporaryFile(
-                mode="w",
-                encoding="utf-8",
-                dir=parent_dir,
-                prefix=f".{os.path.basename(settings_file)}.",
-                suffix=".tmp",
-                delete=False,
-            ) as f:
-                temp_file = f.name
+            with atomic_write(settings_file) as f:
                 json.dump(data, f, indent=4, allow_nan=False)
-                f.flush()
-                os.fsync(f.fileno())
-
-            os.replace(temp_file, settings_file)
-            temp_file = None
             stat_res = os.stat(settings_file)
             with _cache_lock:
                 _cache_generation += 1
@@ -198,9 +182,3 @@ def set_setting(
         except (OSError, TypeError, ValueError) as e:
             logger.error(f"Failed to write settings file: {e}")
             return False
-        finally:
-            if temp_file is not None:
-                try:
-                    os.remove(temp_file)
-                except OSError:
-                    pass

@@ -8,7 +8,6 @@ import json
 import logging
 import os
 import re
-import tempfile
 import threading
 import time
 from collections.abc import Callable, Generator
@@ -20,6 +19,7 @@ from urllib.parse import unquote, urlparse
 
 import requests
 
+from core.atomic_file import atomic_write, create_temp_file
 from core.http import http_get
 from core.paths import USER_AGENT, YMU_CACHE_FILE_PATH, YMU_DLL_DIR
 
@@ -94,33 +94,12 @@ def _read_cache() -> dict:
 
 def _write_cache(cache_data: dict) -> None:
     global _in_memory_cache
-    cache_dir = os.path.dirname(os.path.abspath(YMU_CACHE_FILE_PATH))
-    tmp_path: str | None = None
     try:
-        os.makedirs(cache_dir, exist_ok=True)
-        with tempfile.NamedTemporaryFile(
-            mode="w",
-            encoding="utf-8",
-            dir=cache_dir,
-            prefix=f".{os.path.basename(YMU_CACHE_FILE_PATH)}.",
-            suffix=".tmp",
-            delete=False,
-        ) as f:
-            tmp_path = f.name
+        with atomic_write(YMU_CACHE_FILE_PATH) as f:
             json.dump(cache_data, f, indent=2)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp_path, YMU_CACHE_FILE_PATH)
-        tmp_path = None
         _in_memory_cache = copy.deepcopy(cache_data)
     except (OSError, TypeError, ValueError) as e:
         logger.warning(f"Failed to write API cache: {e}")
-    finally:
-        if tmp_path is not None:
-            try:
-                os.remove(tmp_path)
-            except OSError:
-                pass
 
 
 def clear_memory_cache() -> None:
@@ -746,7 +725,6 @@ def download_and_verify_release(
 
     safe_name = raw_name
     download_path = os.path.join(YMU_DLL_DIR, safe_name)
-    download_dir = os.path.dirname(os.path.abspath(download_path))
     tmp_path: str | None = None
 
     try:
@@ -769,8 +747,6 @@ def download_and_verify_release(
             last_percentage = -1
             deadline = time.monotonic() + _DOWNLOAD_DEADLINE_SECONDS
 
-            os.makedirs(download_dir, exist_ok=True)
-
             with (
                 contextlib.closing(
                     _iter_resumable(
@@ -781,13 +757,7 @@ def download_and_verify_release(
                         cancel_event,
                     )
                 ) as chunks,
-                tempfile.NamedTemporaryFile(
-                    mode="wb",
-                    dir=download_dir,
-                    prefix=f".{safe_name}.",
-                    suffix=".tmp",
-                    delete=False,
-                ) as f,
+                create_temp_file(download_path, binary=True) as f,
             ):
                 tmp_path = f.name
                 for chunk in chunks:

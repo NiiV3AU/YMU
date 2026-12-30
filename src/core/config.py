@@ -7,10 +7,10 @@ import json
 import logging
 import os
 import shutil
-import tempfile
 import threading
 from typing import TYPE_CHECKING, Any
 
+from core.atomic_file import atomic_write
 from core.paths import YMU_CONFIG_FILE_PATH
 
 if TYPE_CHECKING:
@@ -198,34 +198,13 @@ class YmuConfig:
 
     def _write_locked(self, data: dict) -> bool:
         """Atomically writes configuration to disk with fsync durability. Caller must hold the lock (or be in __init__)."""
-        parent_dir = os.path.dirname(os.path.abspath(self._path))
-        tmp_path: str | None = None
         try:
-            os.makedirs(parent_dir, exist_ok=True)
-            with tempfile.NamedTemporaryFile(
-                mode="w",
-                encoding="utf-8",
-                dir=parent_dir,
-                prefix=f".{os.path.basename(self._path)}.",
-                suffix=".tmp",
-                delete=False,
-            ) as f:
-                tmp_path = f.name
+            with atomic_write(self._path) as f:
                 json.dump(data, f, indent=4, allow_nan=False)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp_path, self._path)
-            tmp_path = None
             return True
         except (OSError, TypeError, ValueError) as e:
             logger.error(f"Failed to write YMU config: {e}")
             return False
-        finally:
-            if tmp_path is not None:
-                try:
-                    os.remove(tmp_path)
-                except OSError:
-                    pass
 
     # --- public API ---
 
