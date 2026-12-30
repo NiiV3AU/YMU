@@ -125,6 +125,24 @@ def test_notification_manager_caps_at_three(
     assert len(active) <= 3
 
 
+def test_repeated_notification_restarts_its_close_timer(
+    qtbot: QtBot, dark_theme: ThemeManager
+) -> None:
+    """The same error twice keeps one card, which stays for the full time again."""
+    parent = QWidget()
+    qtbot.addWidget(parent)
+    mgr = NotificationManager(parent, theme_manager=dark_theme)
+    mgr.show("Title", "Message", duration=12000)
+    card = mgr.notifications[0]
+    card._close_timer.start(50)
+
+    mgr.show("Title", "Message", duration=12000)
+
+    assert mgr.notifications == [card]
+    assert card._close_timer.interval() == 12000
+    assert card._close_timer.remainingTime() > 11000
+
+
 def test_animated_stacked_widget_no_duplicate_animation(qtbot: QtBot) -> None:
     """AnimatedStackedWidget does not re-animate if target index is already current."""
     stacked = AnimatedStackedWidget()

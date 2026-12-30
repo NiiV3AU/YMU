@@ -357,6 +357,14 @@ class NotificationManager(QObject):
             for n in self.notifications:
                 if n.title == title and n.message == message and not n.is_closing:
                     logger.info(f"Suppressed duplicate notification: '{title}'")
+                    n.update_content(
+                        title,
+                        message,
+                        icon_type,
+                        duration,
+                        action_text,
+                        action_callback,
+                    )
                     return
 
         active_existing = [n for n in self.notifications if not n.is_closing]
