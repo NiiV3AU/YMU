@@ -639,6 +639,38 @@ def test_download_allows_compressed_content_encoding_mismatch_when_checksum_matc
     assert release_service.get_local_sha256(str(tmp_path / "gz.dll")) == expected_sha
 
 
+@pytest.mark.parametrize(("seconds", "expected"), [(1000, True), (1300, False)])
+def test_download_limit_spares_slow_lines(
+    tmp_path, monkeypatch: pytest.MonkeyPatch, seconds: int, expected: bool
+) -> None:
+    """A steady but slow download finishes; only a trickling server is cut off."""
+    monkeypatch.setattr(release_service, "YMU_DLL_DIR", str(tmp_path))
+    now = [0.0]
+    monkeypatch.setattr(
+        release_service, "time", MagicMock(monotonic=lambda: now[0], time=time.time)
+    )
+    payload = b"x" * 1000
+
+    def slow_body(chunk_size: int):
+        for i in range(10):
+            now[0] += seconds / 10
+            yield payload[i * 100 : (i + 1) * 100]
+
+    response = MagicMock(headers={"Content-Length": str(len(payload))})
+    response.iter_content.side_effect = slow_body
+    with patch("core.release_service.http_get", return_value=response):
+        result = download_and_verify_release(
+            ReleaseData(
+                "v1.0",
+                "https://example.com/a.dll",
+                "a.dll",
+                checksum=hashlib.sha256(payload).hexdigest(),
+            )
+        )
+    assert result == (expected, expected)
+    assert (tmp_path / "a.dll").exists() is expected
+
+
 @pytest.mark.parametrize("same_file", [True, False])
 def test_download_resumes_after_stall_only_for_the_same_file(
     tmp_path, monkeypatch: pytest.MonkeyPatch, same_file: bool

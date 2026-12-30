@@ -590,7 +590,8 @@ _BROKEN_STREAM_ERRORS = (
     requests.exceptions.Timeout,
     requests.exceptions.ChunkedEncodingError,
 )
-_DOWNLOAD_DEADLINE_SECONDS = 120
+# Ends a server that only trickles. Slow lines need the time: 11.5 MB in 20 min are 10 kB/s.
+_DOWNLOAD_DEADLINE_SECONDS = 1200
 _MAX_FAILED_RESUMES = 5
 _RESUME_WAIT_SECONDS = 2.0
 
