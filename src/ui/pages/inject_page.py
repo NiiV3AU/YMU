@@ -77,6 +77,9 @@ class InjectPage(QWidget):
     # Start button instead of spinning forever.
     LAUNCH_TIMEOUT_S = 60
 
+    # Scans in a row that must miss the injected DLL before it counts as unloaded.
+    UNLOAD_MISSES = 3
+
     # Stable launcher keys, stored as combo item-data and in the config, so the
     # logic and the remembered selection never depend on the (translatable)
     # display text.
@@ -110,6 +113,7 @@ class InjectPage(QWidget):
         # DLL selection changed).
         self._scan_serial = 0
         self._injected_dll_name: str | None = None
+        self._module_misses = 0
         self._inject_precheck_active = False
         self._last_launcher_key = get_config().get_launcher() or ""
 
@@ -300,6 +304,7 @@ class InjectPage(QWidget):
         if new_state != self.STATE_INJECTED:
             self._injected_dll_name = None
         self._state = new_state
+        self._module_misses = 0
         self._update_ui_for_state()
         if was_injecting != (new_state == self.STATE_INJECTING):
             self.injection_active_changed.emit(new_state == self.STATE_INJECTING)
@@ -612,14 +617,6 @@ class InjectPage(QWidget):
         probe_dll = self._probe_dll_name(current_mode)
         candidate_dlls = (probe_dll,) if probe_dll else ()
         scan_serial = self._scan_serial
-        injected_pid = (
-            self.gta_pid
-            if self._state == self.STATE_INJECTED
-            and isinstance(self.gta_pid, int)
-            and self._injected_dll_name is not None
-            and probe_dll == self._injected_dll_name
-            else None
-        )
 
         # run_exclusive prevents a timer tick from starting a second scan while
         # one is still running (e.g. a slow process sweep under load).
@@ -630,7 +627,6 @@ class InjectPage(QWidget):
             current_mode.target_executables,
             candidate_dlls,
             scan_serial,
-            injected_pid=injected_pid,
             context=TaskContext(mode_key=current_mode_key),
             on_finished=self.update_inject_button_status,
             on_error=self._on_process_scan_error,
@@ -642,14 +638,7 @@ class InjectPage(QWidget):
         executables: tuple[str, ...],
         candidate_dlls: tuple[str, ...] = (),
         scan_serial: int = 0,
-        *,
-        injected_pid: int | None = None,
     ) -> ProcessScanResult:
-        # Once injection is confirmed, probe only process aliveness via pid_exists
-        # instead of repeating module enumerations every second.
-        if injected_pid is not None and process_manager.pid_exists(injected_pid):
-            return ProcessScanResult(mode_key, injected_pid, True, scan_serial)
-
         # Distinguish "no game running" from a failed process enumeration;
         # the worker error path leaves the UI state untouched.
         pid = process_manager.find_gta_pid(executables, raise_on_error=True)
@@ -721,21 +710,24 @@ class InjectPage(QWidget):
 
         if pid is not None:
             if is_injected is True:
+                self._module_misses = 0
                 self._injected_dll_name = probed_dll
                 if self._state != self.STATE_INJECTED:
                     self._set_state(self.STATE_INJECTED)
             elif is_injected is False:
+                self._module_misses += 1
                 if (
                     self._state == self.STATE_INJECTED
                     and pid == previous_pid
+                    and self._module_misses < self.UNLOAD_MISSES
                     and (
                         self._injected_dll_name is None
                         or probed_dll is None
                         or probed_dll == self._injected_dll_name
                     )
                 ):
-                    # A single failed enumeration is not proof that the DLL
-                    # was unloaded; keep the confirmed injection state.
+                    # A single miss is not proof that the DLL was unloaded;
+                    # keep the confirmed injection state for now.
                     logger.debug(
                         "Module probe missed the injected DLL in PID %s; "
                         "keeping STATE_INJECTED.",
@@ -744,7 +736,10 @@ class InjectPage(QWidget):
                     return
                 if self._state != self.STATE_APP_RUNNING:
                     self._set_state(self.STATE_APP_RUNNING)
-            elif self._state in (self.STATE_IDLE, self.STATE_LAUNCHING):
+            elif (
+                self._state in (self.STATE_IDLE, self.STATE_LAUNCHING)
+                or pid != previous_pid
+            ):
                 # Verification is impossible (e.g. access denied), but the game
                 # is running: let the user attempt the injection.
                 self._set_state(self.STATE_APP_RUNNING)

@@ -266,9 +266,10 @@ def is_dll_loaded_in_process(
                             psapi.GetModuleFileNameExW(h_proc, h_mod, buf, len(buf))
                             and os.path.basename(buf.value).lower() == target
                         ):
-                            logger.info(
-                                f"Verified module '{target}' in memory of PID {pid}: {buf.value}"
-                            )
+                            if timeout > 0:
+                                logger.info(
+                                    f"Verified module '{target}' in memory of PID {pid}: {buf.value}"
+                                )
                             return True
             except (OSError, IndexError) as e:
                 logger.debug(f"Could not inspect modules for PID {pid}: {e}")

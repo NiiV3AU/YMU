@@ -553,34 +553,58 @@ def test_handle_start_gta_click_checks_pid_asynchronously(qtbot: QtBot) -> None:
     mock_notify.assert_called_once()
 
 
-def test_scan_process_for_mode_uses_lightweight_pid_exists_when_already_injected(
+def test_injected_state_ends_when_pid_no_longer_belongs_to_the_game(
     qtbot: QtBot,
 ) -> None:
-    """In STATE_INJECTED, _scan_process_for_mode checks pid_exists without enumerating modules."""
+    """A living PID is not enough: Windows can give it to another program."""
     page = _create_mock_inject_page(qtbot)
+    page.gta_pid = 7777
+    page.dll_to_inject = "C:\\YimMenu.dll"
+    page._set_state(InjectPage.STATE_INJECTED)
+    page._injected_dll_name = "YimMenu.dll"
 
+    def run_now(_key, target, *args, context, on_finished, on_error, **kwargs):
+        on_finished(target(*args, **kwargs))
+
+    page.worker_manager.run_exclusive.side_effect = run_now
     with (
-        patch("core.process_manager.pid_exists", return_value=True) as mock_exists,
-        patch("core.process_manager.find_gta_pid") as mock_find,
-        patch("core.process_manager.is_dll_loaded_in_process") as mock_modules,
+        patch("core.process_manager.pid_exists", return_value=True),
+        patch("core.process_manager.find_gta_pid", return_value=None),
     ):
-        res = page._scan_process_for_mode(
-            "legacy",
-            ("GTA5.exe",),
-            ("YimMenu.dll",),
-            5,
-            injected_pid=7777,
-        )
+        page._run_process_check()
 
-    assert (res.mode_key, res.pid, res.is_injected, res.scan_serial) == (
-        "legacy",
-        7777,
-        True,
-        5,
-    )
-    mock_exists.assert_called_once_with(7777)
-    mock_find.assert_not_called()
-    mock_modules.assert_not_called()
+    assert page._state == InjectPage.STATE_IDLE
+
+
+def test_repeated_misses_release_injected_state(qtbot: QtBot) -> None:
+    """A menu that unloaded itself can be injected again; single misses do not count."""
+    page = _create_mock_inject_page(qtbot)
+    page.gta_pid = 1234
+    page.dll_to_inject = "C:\\YimMenu.dll"
+    page._set_state(InjectPage.STATE_INJECTED)
+
+    def scan(is_injected: bool | None) -> str:
+        page.update_inject_button_status(
+            ("legacy", 1234, is_injected, page._scan_serial)
+        )
+        return page._state
+
+    for is_injected in (False, False, True, False, None, False):
+        assert scan(is_injected) == InjectPage.STATE_INJECTED
+    assert scan(False) == InjectPage.STATE_APP_RUNNING
+    assert page.inject_button.isEnabled() is True
+
+
+def test_unreadable_new_process_does_not_inherit_injected_state(qtbot: QtBot) -> None:
+    """INJECTED belongs to one process; a new PID starts over even without a module list."""
+    page = _create_mock_inject_page(qtbot)
+    page.gta_pid = 1234
+    page._set_state(InjectPage.STATE_INJECTED)
+
+    page.update_inject_button_status(("legacy", 5678, None, page._scan_serial))
+
+    assert page._state == InjectPage.STATE_APP_RUNNING
+    assert page.gta_pid == 5678
 
 
 def test_on_task_error_detects_access_denied_by_winerror_locale_independently(
