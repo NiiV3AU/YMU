@@ -34,9 +34,15 @@ class WorkerSignals(QObject):
     error = Signal(Exception)
     progress = Signal(int)
 
-    def __init__(self, exclusive_key: str | None = None, parent: QObject | None = None):
+    def __init__(
+        self,
+        exclusive_key: str | None = None,
+        owner_token: int | None = None,
+        parent: QObject | None = None,
+    ):
         super().__init__(parent)
         self.exclusive_key = exclusive_key
+        self.owner_token = owner_token
         # Held while a result is emitted: Qt posts one event per connection and
         # drops the ones still missing when the GUI thread deletes the sender.
         self.emitting = threading.Lock()
@@ -74,7 +80,11 @@ class Worker(QRunnable):
         signals_parent: QObject | None = None
         if manager is not None and QThread.currentThread() == manager.thread():
             signals_parent = manager
-        self.signals = WorkerSignals(exclusive_key=exclusive_key, parent=signals_parent)
+        self.signals = WorkerSignals(
+            exclusive_key=exclusive_key,
+            owner_token=owner_token,
+            parent=signals_parent,
+        )
         if manager is not None and signals_parent is None:
             self.signals.moveToThread(manager.thread())
         self.setAutoDelete(True)
@@ -349,6 +359,12 @@ class WorkerManager(QObject):
         # the C++ QObject while QMetaCallEvent/QMetaSenderSwitcher is active.
         with signals.emitting:
             pass
+        if signals.exclusive_key is not None:
+            # The worker releases its key only after emitting. If its thread is slow,
+            # the receiver of the result could not start the same task again.
+            self._release_exclusive_key(
+                signals.exclusive_key, owner_token=signals.owner_token
+            )
         with self._signals_lock:
             self._active_signals.discard(signals)
             if signals not in self._retired_signals:

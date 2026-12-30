@@ -320,3 +320,35 @@ def test_hanging_network_tasks_leave_threads_for_local_work(
         assert local_done.wait(2)
     finally:
         release.set()
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_exclusive_task_can_restart_as_soon_as_its_result_arrives(
+    qtbot,
+    worker_manager: WorkerManager,
+    monkeypatch: pytest.MonkeyPatch,
+    fails: bool,
+) -> None:
+    """A worker thread that is slow after emitting must not block the next start."""
+    restarted = threading.Event()
+    release = worker_manager._release_exclusive_key
+
+    def slow_in_worker(key: str, owner_token: int | None = None) -> None:
+        if threading.current_thread() is not threading.main_thread():
+            restarted.wait(2)
+        release(key, owner_token=owner_token)
+
+    monkeypatch.setattr(worker_manager, "_release_exclusive_key", slow_in_worker)
+    starts: list[bool] = []
+
+    def target() -> None:
+        if fails:
+            raise ValueError("deliberate failure")
+
+    def restart(_result: object) -> None:
+        starts.append(worker_manager.run_exclusive("key", lambda: None))
+        restarted.set()
+
+    worker_manager.run_exclusive("key", target, on_finished=restart, on_error=restart)
+    qtbot.waitUntil(lambda: len(starts) == 1, timeout=1500)
+    assert starts == [True]
