@@ -5,6 +5,7 @@ import os
 import stat
 import subprocess
 import sys
+import threading
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -229,6 +230,39 @@ def test_get_gta_directory_prefers_running_game_over_cache(tmp_path: Path) -> No
         mock_pid.return_value = None
         assert get_gta_directory(mode) == str(running_dir)
     invalidate_gta_dir_cache()
+
+
+def test_cache_can_be_cleared_while_the_cached_folder_does_not_answer(
+    tmp_path: Path,
+) -> None:
+    """The GUI thread clears the cache and must not wait for a sleeping disk."""
+    mode = get_mode("legacy")
+    waiting, answer = threading.Event(), threading.Event()
+    isdir = os.path.isdir
+
+    def slow_isdir(path: str) -> bool:
+        if threading.current_thread() is not threading.main_thread():
+            waiting.set()
+            answer.wait(5)
+        return isdir(path)
+
+    with (
+        patch("core.game.launcher.find_gta_pid", return_value=None),
+        patch("core.menu_modes.get_install_dir", return_value=str(tmp_path)),
+    ):
+        assert get_gta_directory(mode) == str(tmp_path)
+        with patch("os.path.isdir", side_effect=slow_isdir):
+            lookup = threading.Thread(target=get_gta_directory, args=(mode,))
+            lookup.start()
+            assert waiting.wait(2)
+            clear = threading.Thread(target=invalidate_gta_dir_cache)
+            clear.start()
+            clear.join(1)
+            blocked = clear.is_alive()
+            answer.set()
+            lookup.join(5)
+            clear.join(5)
+    assert not blocked
 
 
 def test_commandline_nobattleye_roundtrip(tmp_path: Path) -> None:

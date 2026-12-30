@@ -89,8 +89,8 @@ def get_gta_directory(mode: "MenuMode | None" = None) -> str | None:
 
     with _dir_cache_lock:
         cached = _gta_dir_cache.get(mode.key)
-        if cached and os.path.isdir(cached):
-            return cached
+    if cached and os.path.isdir(cached):
+        return cached
 
     reg_dir = menu_modes.get_install_dir(mode)
     if reg_dir and os.path.isdir(reg_dir):
