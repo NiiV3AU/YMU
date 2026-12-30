@@ -24,17 +24,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Fixed an exclusive-task lock race condition in `WorkerManager` where delayed queued signals could release a newer task's active key, preserved tracking state when shutdown cleanup times out, and ensured single-instance restart-timeout failures exit cleanly instead of starting a second unguarded instance.
 - Fixed update-check sequence tracking and edition-isolated download progress in `DownloadPage` so duplicate checks no longer discard active results, progress relays safely onto the GUI thread across edition switches, and errors reset the progress bar cleanly.
-- Fixed `commandline.txt` UTF-16 BE serialization to preserve the byte-order mark (`\ufeff`) when toggling `-nobattleye`, and stopped forced refreshes from falling back to stale cached release data.
-- Fixed disabled Lua bulk-action buttons losing their border on empty lists, moved bulk Safe Mode toggles off the GUI thread, prevented duplicate script rows during moves, and prevented disabled `StatefulButton` controls from reacting to hover/focus icon swaps or keeping a pointing-hand cursor.
-- Fixed sidebar button text clipping in wide locales (`uk_UA`, `pt_BR`), closing-notification tag collisions in `NotificationManager`, and 4-part Nuitka runtime cache directory retention in `cleanup_old_runtime_dirs()`.
-- Fixed downloads failing after a short connection stall. YMU now reconnects and continues where the download broke off.
-- Fixed update checks staying on "Checking..." for minutes when GitHub answers with HTTP 429; the rate-limit message now appears at once.
+- Fixed `-nobattleye` being shown as off, and staying in the file after switching it off, when it is the first argument in a UTF-16 BE `commandline.txt`.
+- Fixed disabled Lua bulk-action buttons losing their border on empty lists, moved bulk Safe Mode toggles off the GUI thread, and prevented disabled `StatefulButton` controls from reacting to hover/focus icon swaps or keeping a pointing-hand cursor.
+- Fixed sidebar button text clipping in wide locales (`uk_UA`, `pt_BR`) and closing-notification tag collisions in `NotificationManager`.
+- Fixed downloads failing when the connection breaks off or stalls for more than 30 seconds. YMU now reconnects and continues where the download stopped.
+- Fixed the rate-limit message not appearing when GitHub answers a check with HTTP 429. YMU only reported that the check had failed.
 - Fixed `-nobattleye` and FSL status using a remembered GTA V folder while the game runs from a different one.
-- Fixed Lua script lists and bulk buttons staying outdated when a refresh was requested during a running scan.
 - Fixed dialog tabs shifting by a few pixels when another tab is selected.
 - Shortened the freeze while switching themes by about a quarter.
 - Fixed the green focus border staying on dropdowns, Lua lists, and license texts after a mouse click. It now appears for keyboard focus only, and clicking another control releases a clicked list.
-- Fixed the black hover background of the arrow buttons in the Lua lists, and matched the license text background to the About dialog.
+- Matched the license text background to the About dialog.
 - Fixed "Update" failing again and again after GitHub had replaced the release in the meantime. YMU now checks for the current release before it retries.
 - Fixed every failed download being reported as a failed verification, even without a network connection or with a full disk.
 - Fixed the end of a download going unnoticed when the other edition was selected in the meantime. A notification now names the edition and the result.
