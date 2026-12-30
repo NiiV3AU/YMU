@@ -17,6 +17,7 @@ from core.maintenance import FslStatus
 from ui.pages.settings_page import SettingsPage
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
     from pytestqt.qtbot import QtBot
@@ -478,6 +479,84 @@ def test_lua_transfer_prevents_duplicate_rows_and_runs_bulk_toggle_async(
     )
     settings_page.lua_card._start_bulk_toggle(disable=True)
     assert calls == ["lua_bulk_legacy"]
+
+
+def _hold_scan(
+    scan: Callable[..., dict[str, list[str]]],
+    dirs: tuple[str, ...],
+    scanned: threading.Event,
+    release: threading.Event,
+    scan_after_release: bool,
+) -> dict[str, list[str]]:
+    """Runs a script scan before or after `release` and returns only after it."""
+    result = {} if scan_after_release else scan(*dirs)
+    scanned.set()
+    release.wait(5)
+    return scan(*dirs) if scan_after_release else result
+
+
+@pytest.mark.parametrize("scan_sees_move", [False, True])
+def test_lua_move_during_a_running_scan_ends_with_correct_lists(
+    qtbot: QtBot,
+    settings_page: SettingsPage,
+    monkeypatch: pytest.MonkeyPatch,
+    scan_sees_move: bool,
+) -> None:
+    """A scan that started before a move must not bring the old lists back."""
+    from core import lua_manager
+
+    card = settings_page.lua_card
+    mode = card.get_mode()
+    os.makedirs(mode.disabled_scripts_dir, exist_ok=True)
+    script = os.path.join(mode.scripts_dir, "racer.lua")
+    with open(script, "w", encoding="utf-8") as f:
+        f.write("-- lua")
+
+    def shown() -> tuple[bool, bool]:
+        return (
+            "racer" in card.enabled_scripts_list.script_model.scripts(),
+            "racer" in card.disabled_scripts_list.script_model.scripts(),
+        )
+
+    try:
+        card._refresh_lua_lists(animate=False)
+        qtbot.waitUntil(lambda: shown() == (True, False), timeout=1500)
+
+        scanned, release = threading.Event(), threading.Event()
+        real_get_scripts = lua_manager.get_scripts
+        monkeypatch.setattr(
+            "ui.pages.settings.lua_card.lua_manager.get_scripts",
+            lambda *dirs: _hold_scan(
+                real_get_scripts, dirs, scanned, release, scan_sees_move
+            ),
+        )
+        card._refresh_lua_lists(animate=False)
+        assert scanned.wait(2)
+        monkeypatch.setattr(
+            "ui.pages.settings.lua_card.lua_manager.get_scripts", real_get_scripts
+        )
+
+        moves: list[object] = []
+        real_finished = card._on_move_scripts_finished
+        monkeypatch.setattr(
+            card,
+            "_on_move_scripts_finished",
+            lambda result: (real_finished(result), moves.append(result)),
+        )
+        card._disable_single_script("racer")
+        qtbot.waitUntil(lambda: bool(moves), timeout=1500)
+        release.set()
+        qtbot.waitUntil(
+            lambda: card.worker_manager._pool.activeThreadCount() == 0, timeout=1500
+        )
+        qtbot.wait(50)
+        assert shown() == (False, True)
+        assert not card._refresh_worker_pending
+    finally:
+        for folder in (mode.scripts_dir, mode.disabled_scripts_dir):
+            path = os.path.join(folder, "racer.lua")
+            if os.path.exists(path):
+                os.remove(path)
 
 
 def test_lua_single_move_failure_notifies_error(

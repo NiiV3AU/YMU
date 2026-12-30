@@ -556,7 +556,8 @@ class LuaManagerCard(SettingsCard):
             to_list = (
                 self.enabled_scripts_list if enable else self.disabled_scripts_list
             )
-            if not failed and len(moved) == 1:
+            # A scan that is still running may show the folders before this move.
+            if not failed and len(moved) == 1 and not self._refresh_worker_pending:
                 if not self._transfer_script_between_lists(
                     moved[0], from_list, to_list
                 ):
