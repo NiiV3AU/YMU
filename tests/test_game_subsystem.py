@@ -208,6 +208,18 @@ def test_commandline_nobattleye_roundtrip(tmp_path: Path) -> None:
     assert is_nobattleye_enabled(gta_dir) is False
 
 
+def test_disabling_without_the_flag_writes_nothing(tmp_path: Path) -> None:
+    target = tmp_path / "commandline.txt"
+    target.write_bytes(b"\xef\xbb\xbf-a -b")
+    elevate = MagicMock(return_value=False)
+    with patch(
+        "core.game.commandline._write_temp_and_replace", side_effect=PermissionError
+    ):
+        assert set_nobattleye_enabled(str(tmp_path), False, elevated_func=elevate)
+    elevate.assert_not_called()
+    assert target.read_bytes() == b"\xef\xbb\xbf-a -b"
+
+
 def test_elevated_cli_ignores_normal_flags() -> None:
     assert run_elevated_commandline_cli([]) is None
     assert run_elevated_commandline_cli(["--wait-for-pid", "1234"]) is None

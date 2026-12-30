@@ -310,7 +310,7 @@ def _apply_nobattleye(path: str, *, enable: bool) -> bool:
             logger.info(f"Added -nobattleye to {path}")
             return True
 
-        if not file_exists:
+        if not _NOBATTLEYE_RE.search(existing):
             return True
         cleaned_content = _remove_nobattleye_token(existing)
         if cleaned_content:
