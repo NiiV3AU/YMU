@@ -10,6 +10,7 @@ from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QSize, Qt
 from PySide6.QtGui import QCursor, QFont, QImage, QMouseEvent, QPainter
 from PySide6.QtWidgets import QStyle, QStyleOptionViewItem
 
+from core import lua_manager
 from ui.widgets.lua_item import (
     LUA_ROW_MIN_HEIGHT,
     LuaScriptItemDelegate,
@@ -20,6 +21,8 @@ from ui.widgets.lua_item import (
 )
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from pytestqt.qtbot import QtBot
 
 
@@ -76,6 +79,19 @@ def test_model_crud_and_case_insensitive_dedup() -> None:
 
     model.clear()
     assert model.rowCount() == 0
+
+
+def test_moved_script_keeps_its_place_after_a_refresh(tmp_path: Path) -> None:
+    """Inserting a script and reading the folder must give the same order."""
+    model = LuaScriptListModel()
+    for name in ("menu", "Zulu", "menu (2)", "Alpha", "bravo"):
+        (tmp_path / f"{name}.lua").touch()
+        model.add_script(name)
+
+    scanned = lua_manager.get_scripts(str(tmp_path), str(tmp_path / "disabled"))
+
+    assert scanned["enabled"] == model.scripts()
+    assert model.scripts() == ["Alpha", "bravo", "menu", "menu (2)", "Zulu"]
 
 
 def test_extended_selection_shift_click(

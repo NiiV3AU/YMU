@@ -54,8 +54,9 @@ def get_scripts(scripts_dir: str, disabled_dir: str) -> dict[str, list[str]]:
     def _strip_lua_ext(name: str) -> str:
         return name[:-4] if name.lower().endswith(".lua") else name
 
-    enabled_display = [_strip_lua_ext(s) for s in sorted(enabled_scripts_full)]
-    disabled_display = [_strip_lua_ext(s) for s in sorted(disabled_scripts_full)]
+    # Same order as LuaScriptListModel.add_script: display names without case.
+    enabled_display = sorted(map(_strip_lua_ext, enabled_scripts_full), key=str.lower)
+    disabled_display = sorted(map(_strip_lua_ext, disabled_scripts_full), key=str.lower)
 
     logger.debug(f"Found enabled scripts: {enabled_display}")
     logger.debug(f"Found disabled scripts: {disabled_display}")
