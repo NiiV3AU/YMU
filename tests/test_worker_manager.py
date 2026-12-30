@@ -273,3 +273,35 @@ def test_release_signals_defers_cpp_deletion_across_nested_modal_loop(
 
     assert timeline == ["after_flush", "after_on_finished", "destroyed"]
     wm.cleanup(timeout_ms=1000)
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_gui_thread_running_mid_emit_does_not_drop_the_result(
+    app: QApplication, worker_manager: WorkerManager, fails: bool
+) -> None:
+    """The sender must outlive emit(): Qt drops events for connections it has not reached yet."""
+    from PySide6.QtCore import QEventLoop, Qt, QTimer
+
+    go, sender_gone = threading.Event(), threading.Event()
+    received: list[object] = []
+
+    def target() -> str:
+        go.wait(2)
+        if fails:
+            raise ValueError("deliberate failure")
+        return "payload"
+
+    worker_manager.run_task(target)
+    (signals,) = worker_manager._active_signals
+    signal = signals.error if fails else signals.finished
+    signals.destroyed.connect(sender_gone.set, Qt.ConnectionType.DirectConnection)
+    # Holds the worker inside emit() until the GUI thread has destroyed the sender.
+    signal.connect(lambda _: sender_gone.wait(0.1), Qt.ConnectionType.DirectConnection)
+    signal.connect(received.append, Qt.ConnectionType.QueuedConnection)
+    del signals, signal
+
+    loop = QEventLoop()
+    QTimer.singleShot(0, go.set)
+    QTimer.singleShot(300, loop.quit)
+    loop.exec()
+    assert len(received) == 1

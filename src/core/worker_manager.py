@@ -37,6 +37,9 @@ class WorkerSignals(QObject):
     def __init__(self, exclusive_key: str | None = None, parent: QObject | None = None):
         super().__init__(parent)
         self.exclusive_key = exclusive_key
+        # Held while a result is emitted: Qt posts one event per connection and
+        # drops the ones still missing when the GUI thread deletes the sender.
+        self.emitting = threading.Lock()
 
 
 class Worker(QRunnable):
@@ -106,7 +109,8 @@ class Worker(QRunnable):
                 )
             result = self.target(*self.args, **call_kwargs)
             try:
-                self.signals.finished.emit(result)
+                with self.signals.emitting:
+                    self.signals.finished.emit(result)
             except RuntimeError:
                 pass
         except Exception as e:
@@ -114,7 +118,8 @@ class Worker(QRunnable):
             logger.exception(f"Exception in worker thread for target {target_name}")
             err_to_emit = self._wrap_with_context(e)
             try:
-                self.signals.error.emit(err_to_emit)
+                with self.signals.emitting:
+                    self.signals.error.emit(err_to_emit)
             except RuntimeError:
                 pass
         except BaseException as e:
@@ -127,7 +132,8 @@ class Worker(QRunnable):
             )
             err_to_emit = self._wrap_with_context(critical_err)
             try:
-                self.signals.error.emit(err_to_emit)
+                with self.signals.emitting:
+                    self.signals.error.emit(err_to_emit)
             except RuntimeError:
                 pass
             raise
@@ -339,6 +345,8 @@ class WorkerManager(QObject):
         # DeferredDelete runs at the matching event loop level, so clearing
         # _retired_signals inside nested modal loops never prematurely frees
         # the C++ QObject while QMetaCallEvent/QMetaSenderSwitcher is active.
+        with signals.emitting:
+            pass
         with self._signals_lock:
             self._active_signals.discard(signals)
             if signals not in self._retired_signals:
