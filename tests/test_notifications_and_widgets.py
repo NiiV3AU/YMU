@@ -110,6 +110,27 @@ def test_notification_widget_constraints(
     assert 400 <= widget.width() <= 430
 
 
+def test_notification_shows_a_long_path_completely(
+    qtbot: QtBot, app: QApplication, dark_theme: ThemeManager
+) -> None:
+    """A Windows path is one word for Qt, which would cut it off at the edge."""
+    message = f"File does not exist yet:\nC:\\Users\\{'Maximilian' * 2}\\AppData\\Roaming\\YimMenu\\cout.log"
+    widget = NotificationWidget("Title", "", theme_manager=dark_theme)
+    qtbot.addWidget(widget)
+    widget.update_content("Title", message)
+    widget.show()
+    widget.adjustSize()
+    app.processEvents()
+
+    label = widget.message_label
+    width = label.contentsRect().width()
+    text_rect = label.fontMetrics().boundingRect(
+        0, 0, width, 999, int(Qt.TextFlag.TextWordWrap), label.text()
+    )
+    assert text_rect.width() <= width
+    assert widget.message == message
+
+
 def test_notification_manager_caps_at_three(
     qtbot: QtBot, dark_theme: ThemeManager
 ) -> None:

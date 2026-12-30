@@ -37,6 +37,11 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
+def _with_path_breaks(message: str) -> str:
+    """Lets a label wrap a long path: Qt breaks lines only between words."""
+    return message.replace("\\", "\\\u200b")
+
+
 class NotificationWidget(QFrame):
     """A single, animated notification widget in the style of a 'card'."""
 
@@ -84,7 +89,7 @@ class NotificationWidget(QFrame):
         self.title_label.setTextFormat(Qt.TextFormat.PlainText)
         self.title_label.setContentsMargins(2, 0, 2, 0)
 
-        self.message_label = QLabel(message, self)
+        self.message_label = QLabel(_with_path_breaks(message), self)
         self.message_label.setObjectName("NotificationMessage")
         self.message_label.setWordWrap(True)
         self.message_label.setTextFormat(Qt.TextFormat.PlainText)
@@ -241,7 +246,7 @@ class NotificationWidget(QFrame):
         self.icon_type = icon_type
         self._pending_duration = duration
         self.title_label.setText(title)
-        self.message_label.setText(message)
+        self.message_label.setText(_with_path_breaks(message))
         self._set_icon(icon_type)
         self._setup_action(action_text, action_callback)
 
