@@ -12,6 +12,7 @@ from core import process_manager
 from core.game import commandline
 from core.win32 import _ymu_inject, injector
 from core.win32 import process as win32_process
+from core.win32.api import STILL_ACTIVE
 from core.win32.injector import _native_inject
 
 
@@ -386,6 +387,68 @@ def test_inject_dll_verifies_target_executable(
         assert run() == expected
     mock_close.assert_called_once_with(77)
     assert native.called is (expected == "injected")
+
+
+def _inject_into_fake_target(
+    tmp_path: Path, *, exit_code: int, native: Exception | None, loaded: bool | None
+) -> bool:
+    dll_file = tmp_path / "YimMenu.dll"
+    dll_file.write_bytes(b"MZ")
+
+    def fake_exit_code(_handle: int, out: object) -> int:
+        ctypes.cast(out, ctypes.POINTER(wintypes.DWORD)).contents.value = exit_code  # type: ignore[arg-type]
+        return 1
+
+    with (
+        patch("core.win32.injector.kernel32.OpenProcess", return_value=77),
+        patch("core.win32.injector.kernel32.WaitForSingleObject"),
+        patch(
+            "core.win32.injector.kernel32.GetExitCodeProcess",
+            side_effect=fake_exit_code,
+        ),
+        patch("core.win32.injector.query_image_path", return_value="C:\\GTA5.exe"),
+        patch("core.win32.handles.kernel32.CloseHandle"),
+    ):
+        return injector.inject_dll(
+            1234,
+            str(dll_file),
+            expected_executables=("gta5.exe",),
+            native_inject_func=MagicMock(side_effect=native),
+            verify_func=lambda *_a, **_k: loaded,
+            pid_exists_func=lambda _p: True,
+            get_dll_machine_func=lambda _p: injector.IMAGE_FILE_MACHINE_AMD64,
+        )
+
+
+@pytest.mark.parametrize(
+    "native",
+    [
+        None,
+        PermissionError("VirtualAllocEx failed"),
+        injector.InjectionError("module_not_found", "YimMenu.dll"),
+    ],
+)
+@pytest.mark.parametrize("exit_code", [0, 1])
+def test_inject_dll_reports_a_dying_target_as_gone(
+    tmp_path: Path, native: Exception | None, exit_code: int
+) -> None:
+    """A dying process still counts as running and lists the DLL; its exit code tells."""
+    with pytest.raises(injector.InjectionError) as ctx:
+        _inject_into_fake_target(
+            tmp_path, exit_code=exit_code, native=native, loaded=True
+        )
+    assert ctx.value.reason == "process_gone"
+
+
+def test_inject_dll_keeps_real_permission_error(tmp_path: Path) -> None:
+    """Refused access to a running game still leads to 'Restart as Admin'."""
+    with pytest.raises(PermissionError, match="OpenProcess"):
+        _inject_into_fake_target(
+            tmp_path,
+            exit_code=STILL_ACTIVE,
+            native=PermissionError("OpenProcess failed"),
+            loaded=None,
+        )
 
 
 def test_is_dll_loaded_in_process_clamps_dynamic_module_growth() -> None:

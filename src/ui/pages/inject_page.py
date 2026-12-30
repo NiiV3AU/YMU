@@ -1114,7 +1114,8 @@ class InjectPage(QWidget):
 
     @Slot()
     def _auto_close_app(self) -> None:
-        self.app_bus.request_close()
+        if self._state == self.STATE_INJECTED:
+            self.app_bus.request_close()
 
     @Slot()
     def _navigate_to_download(self) -> None:

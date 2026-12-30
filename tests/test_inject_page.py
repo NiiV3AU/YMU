@@ -607,6 +607,20 @@ def test_unreadable_new_process_does_not_inherit_injected_state(qtbot: QtBot) ->
     assert page.gta_pid == 5678
 
 
+def test_auto_close_is_skipped_when_the_game_is_gone(qtbot: QtBot) -> None:
+    """YMU stays open for another attempt when the game ended after the injection."""
+    page = _create_mock_inject_page(qtbot)
+    page.app_bus = MagicMock()
+
+    page._set_state(InjectPage.STATE_IDLE)
+    page._auto_close_app()
+    page.app_bus.request_close.assert_not_called()
+
+    page._set_state(InjectPage.STATE_INJECTED)
+    page._auto_close_app()
+    page.app_bus.request_close.assert_called_once_with()
+
+
 def test_on_task_error_detects_access_denied_by_winerror_locale_independently(
     qtbot: QtBot,
 ) -> None:

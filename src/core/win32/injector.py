@@ -17,6 +17,8 @@ from core.win32.api import (
     PROCESS_QUERY_LIMITED_INFORMATION,
     PROCESS_VM_READ,
     REMOTE_THREAD_WAIT_MS,
+    STILL_ACTIVE,
+    SYNCHRONIZE,
     get_last_win32_error,
     kernel32,
     psapi,
@@ -30,6 +32,8 @@ logger = logging.getLogger(__name__)
 # PE COFF machine types. GTA V (both Legacy and Enhanced) is 64-bit only, so a
 # YimMenu DLL must be AMD64; a 32-bit (I386) DLL cannot load into the game.
 IMAGE_FILE_MACHINE_AMD64 = 0x8664
+
+PROCESS_EXIT_CHECK_MS = 100
 
 
 class InjectionFailureReason(StrEnum):
@@ -309,7 +313,9 @@ def _open_verified_target(pid: int, expected_executables: tuple[str, ...]) -> Wi
     is empty when Windows denies the query; injection then proceeds unverified.
     """
     target = WinHandle(
-        kernel32.OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        kernel32.OpenProcess(
+            PROCESS_QUERY_LIMITED_INFORMATION | SYNCHRONIZE, False, pid
+        )
     )
     if target.handle is None:
         logger.debug("Could not open PID %s to verify its executable.", pid)
@@ -320,6 +326,25 @@ def _open_verified_target(pid: int, expected_executables: tuple[str, ...]) -> Wi
         logger.error("PID %s no longer belongs to the game: %s", pid, image_path)
         raise InjectionError("process_gone", f"PID {pid} is {image_path}")
     return target
+
+
+def _raise_if_exited(target: WinHandle, pid: int) -> None:
+    """Raise process_gone if the pinned target has ended or is being torn down.
+
+    Windows still lists a dying process and its modules until its memory is
+    released, but sets its exit code as soon as the last thread has ended.
+    """
+    if target.handle is None:
+        return
+    kernel32.WaitForSingleObject(target.handle, PROCESS_EXIT_CHECK_MS)
+    exit_code = wintypes.DWORD()
+    if (
+        kernel32.GetExitCodeProcess(target.handle, ctypes.byref(exit_code))
+        and exit_code.value != STILL_ACTIVE
+    ):
+        raise InjectionError(
+            "process_gone", f"PID {pid} ended with exit code 0x{exit_code.value:08X}"
+        )
 
 
 def inject_dll(
@@ -400,7 +425,11 @@ def inject_dll(
         logger.info(f"Attempting to inject '{dll_path}' into PID {pid}...")
         try:
             _do_inject(pid, dll_path)
+        except PermissionError:
+            _raise_if_exited(target, pid)
+            raise
         except InjectionError as exc:
+            _raise_if_exited(target, pid)
             # GetExitCodeThread truncates 64-bit HMODULEs to 32 bits; if ASLR
             # maps the DLL with zero low-32 bits, confirm via module snapshot
             # before treating STATUS_REMOTE_NULL as a failed library load.
@@ -417,6 +446,7 @@ def inject_dll(
         )
 
         verification = _run_verify(2.5)
+        _raise_if_exited(target, pid)
         if verification is False:
             if not _check_pid(pid):
                 logger.error(
