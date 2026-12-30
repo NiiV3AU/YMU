@@ -436,3 +436,15 @@ def test_language_file_never_replaces_embedded_english(
     assert success
     assert not restart_needed
     assert json.loads(local_file.read_text(encoding="utf-8")) == payload
+
+
+def test_language_file_from_1_1_x_keeps_the_language(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    payload = {"de_DE": {"meta": {"name": "Deutsch"}, "Common": {"Yes": "Ja"}}}
+    lm, local_file = _start_with_language_file(payload, tmp_path, monkeypatch)
+    lm.active_locale = "de_DE"
+    assert lm.tr("Common.Yes") == "Ja"
+    assert lm.tr("Common.No") == "No"
+    assert not lm.is_rtl("de_DE")
+    assert local_file.exists()

@@ -6,7 +6,7 @@ import re
 import shutil
 import threading
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 import requests
 from PySide6.QtCore import QObject, Qt, Signal, Slot
@@ -614,6 +614,14 @@ class LocalizationManager(QObject):
                 err,
             )
 
+    @staticmethod
+    def _add_missing_direction(loaded: Any) -> None:
+        """Complete language files saved by YMU 1.1.x, which had only LTR languages."""
+        for content in loaded.values() if isinstance(loaded, dict) else ():
+            meta = content.get("meta") if isinstance(content, dict) else None
+            if isinstance(meta, dict):
+                meta.setdefault("direction", "ltr")
+
     def load_local_file(self):
         bundled_path = resource_path("translations.json")
         if os.path.exists(bundled_path):
@@ -638,6 +646,7 @@ class LocalizationManager(QObject):
         try:
             with open(LOCAL_FILE_PATH, encoding="utf-8-sig") as f:
                 loaded_data = json.load(f)
+            self._add_missing_direction(loaded_data)
             if not self._validate_translation_payload(loaded_data):
                 logger.error(
                     "Local translations.json failed schema validation. Quarantining to .bak."
