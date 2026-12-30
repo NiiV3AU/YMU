@@ -35,6 +35,7 @@ _COMMANDLINE_FILENAME = "commandline.txt"
 _MAX_COMMANDLINE_BYTES = 1024 * 1024
 
 _NOBATTLEYE_RE = re.compile(r"(?i)(?:^|\s)-nobattleye(?:\s|$)")
+_ELEVATED_WAIT_MS = 60_000
 
 
 def _detect_encoding_from_bytes(raw: bytes) -> str:
@@ -193,13 +194,11 @@ def _run_elevated_self_command(
         return False
 
     with WinHandle(sei.hProcess):
-        wait_res = kernel32.WaitForSingleObject(sei.hProcess, 10000)
+        wait_res = kernel32.WaitForSingleObject(sei.hProcess, _ELEVATED_WAIT_MS)
         if wait_res == WAIT_TIMEOUT:
-            logger.warning(
-                f"Elevated {action_desc} for {path} timed out; terminating process."
-            )
-            kernel32.TerminateProcess(sei.hProcess, 1)
-            kernel32.WaitForSingleObject(sei.hProcess, 1000)
+            # This is the onefile bootstrap. Ending it would not stop its child,
+            # which does the write.
+            logger.warning(f"Elevated {action_desc} for {path} is still running.")
             return False
 
         exit_code = wintypes.DWORD(0xFFFFFFFF)

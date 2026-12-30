@@ -94,9 +94,6 @@ kernel32.GetLastError.restype = wintypes.DWORD
 kernel32.SetLastError.argtypes = [wintypes.DWORD]
 kernel32.SetLastError.restype = None
 
-kernel32.TerminateProcess.argtypes = [wintypes.HANDLE, wintypes.UINT]
-kernel32.TerminateProcess.restype = wintypes.BOOL
-
 kernel32.CreateToolhelp32Snapshot.argtypes = [wintypes.DWORD, wintypes.DWORD]
 kernel32.CreateToolhelp32Snapshot.restype = wintypes.HANDLE
 

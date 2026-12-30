@@ -26,6 +26,7 @@ from core.game.launcher import (
     start_game_from_dir,
 )
 from core.menu_modes import get_mode
+from core.win32.api import WAIT_TIMEOUT
 from core.win32.process import explorer_path
 
 
@@ -376,6 +377,26 @@ def test_elevated_toggle_uses_self_elevation_and_restore_nuitka_env(
         assert ELEVATED_DISABLE_FLAG in del_params
     finally:
         os.environ.pop("NUITKA_ONEFILE_TEST", None)
+
+
+def test_slow_elevated_child_is_not_terminated(tmp_path: Path) -> None:
+    """hProcess is the onefile bootstrap; ending it would not stop the writing child."""
+
+    def fake_shell_execute(ptr: object) -> bool:
+        ptr._obj.hProcess = 1234  # type: ignore[attr-defined]
+        return True
+
+    with (
+        patch("core.win32.api.shell32.ShellExecuteExW", side_effect=fake_shell_execute),
+        patch(
+            "core.win32.api.kernel32.WaitForSingleObject", return_value=WAIT_TIMEOUT
+        ) as wait,
+        patch("core.win32.api.kernel32.TerminateProcess") as terminate,
+        patch("core.win32.api.kernel32.CloseHandle"),
+    ):
+        assert not _elevated_set_nobattleye(str(tmp_path / "commandline.txt"), True)
+    assert wait.call_args.args[1] >= 60_000
+    terminate.assert_not_called()
 
 
 def test_main_entrypoint_executes_elevated_cli_without_gui(tmp_path: Path) -> None:
