@@ -4,8 +4,10 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
+from core.win32 import process
 from core.win32.api import (
     ERROR_ACCESS_DENIED,
+    ERROR_ALREADY_EXISTS,
     INVALID_HANDLE_VALUE,
     get_last_win32_error,
     set_last_win32_error,
@@ -129,13 +131,13 @@ class TestWin32Process:
     def test_acquire_single_instance_mutex_failure_raises_oserror(self) -> None:
         with (
             patch("core.win32.process.kernel32.CreateMutexW", return_value=0),
-            patch("core.win32.process.get_last_win32_error", return_value=5),
+            patch("core.win32.process.get_last_win32_error", return_value=8),
             patch("core.win32.process.user32.MessageBoxW") as mock_msg,
             patch("sys.exit") as mock_exit,
         ):
             acquire_single_instance_mutex("Test Title")
             mock_msg.assert_called_once()
-            assert "CreateMutexW failed (winerror=5)" in mock_msg.call_args[0][1]
+            assert "CreateMutexW failed (winerror=8)" in mock_msg.call_args[0][1]
             mock_exit.assert_called_once_with(1)
 
     def test_acquire_single_instance_mutex_restart_timeout_exits_1(self) -> None:
@@ -237,6 +239,8 @@ class TestWin32Process:
                 "core.win32.process.user32.GetWindowThreadProcessId",
                 side_effect=fake_get_pid,
             ),
+            patch("core.win32.process.user32.IsWindowVisible", return_value=1),
+            patch("core.win32.process._get_process_image_path", return_value="YMU.exe"),
             patch("core.win32.process.user32.IsIconic", return_value=1),
             patch("core.win32.process.user32.ShowWindow") as mock_show,
             patch("core.win32.process.user32.SetForegroundWindow") as mock_fg,
@@ -278,6 +282,7 @@ class TestWin32Process:
             patch(
                 "core.win32.process.user32.GetClassNameW", side_effect=fake_get_class
             ),
+            patch("core.win32.process.time.sleep"),
             patch("core.win32.process.user32.SetForegroundWindow") as mock_fg,
             patch("core.win32.process.user32.MessageBoxW") as mock_msg,
             patch(
@@ -291,3 +296,95 @@ class TestWin32Process:
             mock_msg.assert_called_once()
             assert "Already Running" in mock_msg.call_args[0][2]
             mock_exit.assert_called_once_with(0)
+
+
+class TestSecondStart:
+    """What a second YMU does depends on the state of the one that holds the lock."""
+
+    OWN_PID = 1
+    OTHER_PID = 2
+
+    @pytest.fixture
+    def start(self, monkeypatch: pytest.MonkeyPatch):
+        def _start(
+            lock_errors: list[int],
+            *,
+            visible: bool = True,
+            other_path: str = r"C:\YMU\1.2.1\YMU.exe",
+            argv: tuple[str, ...] = (),
+        ) -> tuple[int | None, list[str], MagicMock]:
+            """Run one start. `lock_errors` holds the result of each lock attempt,
+            the last one repeats. Returns (exit code, message titles, user32)."""
+            errors = iter(lock_errors)
+            state = {"error": 0}
+
+            def create_mutex(*_args: object) -> int:
+                state["error"] = next(errors, lock_errors[-1])
+                return 0 if state["error"] == ERROR_ACCESS_DENIED else 0x9999
+
+            kernel32 = MagicMock()
+            kernel32.CreateMutexW.side_effect = create_mutex
+            kernel32.OpenProcess.return_value = 0
+            user32 = MagicMock()
+            user32.IsWindowVisible.return_value = visible
+            user32.GetWindowThreadProcessId.side_effect = lambda _hwnd, ref: setattr(
+                ref._obj, "value", self.OTHER_PID
+            )
+            paths = {self.OWN_PID: r"c:\ymu\1.2.1\ymu.exe", self.OTHER_PID: other_path}
+            monkeypatch.setattr(process, "kernel32", kernel32)
+            monkeypatch.setattr(process, "user32", user32)
+            monkeypatch.setattr(process, "WinHandle", MagicMock())
+            monkeypatch.setattr(process, "get_last_win32_error", lambda: state["error"])
+            monkeypatch.setattr(process, "_get_process_image_path", paths.get)
+            monkeypatch.setattr(process, "_find_existing_instance_window", lambda _t: 7)
+            monkeypatch.setattr(process.os, "getpid", lambda: self.OWN_PID)
+            monkeypatch.setattr(process.time, "sleep", lambda _s: None)
+            monkeypatch.setattr(process.sys, "argv", ["YMU.exe", *argv])
+            try:
+                acquire_single_instance_mutex("Test Title")
+                code = None
+            except SystemExit as e:
+                code = int(str(e.code))
+            boxes = [call.args[1] for call in user32.MessageBoxW.call_args_list]
+            return code, boxes, user32
+
+        return _start
+
+    def test_visible_window_comes_to_the_front(self, start) -> None:
+        code, boxes, user32 = start([ERROR_ALREADY_EXISTS])
+        assert (code, boxes) == (0, [])
+        user32.SetForegroundWindow.assert_called_once_with(7)
+
+    @pytest.mark.parametrize("error", [ERROR_ALREADY_EXISTS, ERROR_ACCESS_DENIED])
+    @pytest.mark.parametrize("argv", [(), ("--wait-for-pid", "99999")])
+    def test_closing_instance_is_replaced(self, start, error, argv) -> None:
+        code, boxes, user32 = start([error] * 3 + [0], visible=False, argv=argv)
+        assert (code, boxes) == (None, [])
+        user32.ShowWindow.assert_not_called()
+
+    def test_stuck_instance_is_reported(self, start) -> None:
+        code, boxes, user32 = start([ERROR_ALREADY_EXISTS], visible=False)
+        assert code == 0
+        assert "already running" in boxes[0]
+        user32.ShowWindow.assert_not_called()
+
+    def test_failed_restart_is_reported(self, start) -> None:
+        code, boxes, user32 = start(
+            [ERROR_ALREADY_EXISTS], visible=False, argv=("--wait-for-pid", "99999")
+        )
+        assert code == 1
+        assert "could not be replaced" in boxes[0]
+        user32.ShowWindow.assert_not_called()
+
+    def test_other_version_is_reported(self, start) -> None:
+        code, boxes, user32 = start(
+            [ERROR_ALREADY_EXISTS], other_path=r"C:\YMU\1.2.0\YMU.exe"
+        )
+        assert code == 0
+        assert "Another copy of YMU" in boxes[0]
+        user32.SetForegroundWindow.assert_called_once_with(7)
+
+    def test_elevated_instance_is_reported(self, start) -> None:
+        code, boxes, _user32 = start([ERROR_ACCESS_DENIED])
+        assert code == 0
+        assert "already running" in boxes[0]

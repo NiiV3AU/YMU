@@ -651,9 +651,10 @@ class MainWindow(QMainWindow):
                 except (RuntimeError, TypeError):
                     pass
 
+        # A second start recognizes a closing YMU by its hidden window.
+        self.hide()
         if not self.worker_manager.cleanup(timeout_ms=1000):
             logger.warning(
                 "WorkerManager did not finish all background tasks within closeEvent budget."
             )
-        self.hide()
         event.accept()

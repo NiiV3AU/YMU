@@ -254,10 +254,60 @@ def _find_existing_instance_window(window_title: str) -> int:
     return matched_hwnd
 
 
+def _try_create_mutex() -> tuple[int | None, bool]:
+    """Return (handle, False) as the only instance, otherwise (None, protected).
+
+    `protected` is True if the lock belongs to an elevated YMU: its mutex exists,
+    but a normal process may not open it.
+    """
+    set_last_win32_error(0)
+    h_mutex = kernel32.CreateMutexW(None, False, MUTEX_NAME)
+    err = get_last_win32_error()
+    if not h_mutex or h_mutex in (-1, INVALID_HANDLE_VALUE):
+        if err == ERROR_ACCESS_DENIED:
+            return None, True
+        raise OSError(f"CreateMutexW failed (winerror={err})")
+    if err == ERROR_ALREADY_EXISTS:
+        WinHandle(h_mutex).close()
+        return None, False
+    return h_mutex, False
+
+
+def _runs_other_executable(hwnd: int) -> bool:
+    """True if the window belongs to another version of YMU.
+
+    Every release build runs from the runtime folder of its version, wherever the
+    downloaded YMU.exe lies.
+    """
+    pid = wintypes.DWORD(0)
+    user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+    theirs = _get_process_image_path(pid.value)
+    ours = _get_process_image_path(os.getpid())
+    if not theirs or not ours:
+        return False
+    return os.path.normcase(theirs) != os.path.normcase(ours)
+
+
+def _switch_to_running_instance(hwnd: int, protected: bool) -> None:
+    """Bring the running YMU to the front, with a message where that is not enough."""
+    message = None
+    if _runs_other_executable(hwnd):
+        message = (
+            "Another copy of YMU is still open.\nClose it, then start this one again."
+        )
+    elif protected:
+        message = "Another instance of YMU is already running."
+    if message:
+        user32.MessageBoxW(0, message, "YMU Already Running", MB_ICONINFORMATION)
+    user32.ShowWindow(hwnd, SW_RESTORE if user32.IsIconic(hwnd) else SW_SHOW)
+    user32.SetForegroundWindow(hwnd)
+
+
 def acquire_single_instance_mutex(window_title: str) -> int | None:
     """Ensures only a single instance of YMU runs using a Win32 Mutex.
 
     If another instance is active, raises existing window to foreground and exits.
+    If that instance is still closing or starting, waits for it for up to 10 s.
     If restarting, synchronously waits for the previous process to exit first.
     Returns the raw mutex handle (or None on non-Windows) to keep the lock held.
     """
@@ -285,30 +335,20 @@ def acquire_single_instance_mutex(window_title: str) -> int | None:
         except (ValueError, OSError, AttributeError) as e:
             logger.debug(f"Error waiting for old PID: {e}")
 
-    max_attempts = 30 if is_restart else 1
-
     try:
-        for attempt in range(max_attempts):
-            set_last_win32_error(0)
-            h_mutex = kernel32.CreateMutexW(None, False, MUTEX_NAME)
-            err = get_last_win32_error()
-            if not h_mutex or h_mutex in (-1, INVALID_HANDLE_VALUE):
-                raise OSError(f"CreateMutexW failed (winerror={err})")
-            if err != ERROR_ALREADY_EXISTS:
+        # Without a visible window, the other YMU is still closing or starting.
+        # Keep trying until it releases the lock or shows its window.
+        for _ in range(200 if is_restart else 100):
+            h_mutex, protected = _try_create_mutex()
+            if h_mutex:
                 return h_mutex
-            WinHandle(h_mutex).close()
-            if is_restart and attempt < max_attempts - 1:
-                time.sleep(0.1)
+            hwnd = _find_existing_instance_window(window_title)
+            if hwnd and user32.IsWindowVisible(hwnd):
+                _switch_to_running_instance(hwnd, protected)
+                sys.exit(0)
+            time.sleep(0.1)
 
-        hwnd = _find_existing_instance_window(window_title)
-        if hwnd:
-            if user32.IsIconic(hwnd):
-                user32.ShowWindow(hwnd, SW_RESTORE)
-            else:
-                user32.ShowWindow(hwnd, SW_SHOW)
-            user32.SetForegroundWindow(hwnd)
-            sys.exit(0)
-        elif is_restart:
+        if is_restart:
             user32.MessageBoxW(
                 0,
                 "Previous YMU instance could not be replaced within the timeout.\n"
@@ -317,14 +357,13 @@ def acquire_single_instance_mutex(window_title: str) -> int | None:
                 MB_ICONERROR,
             )
             sys.exit(1)
-        else:
-            user32.MessageBoxW(
-                0,
-                "Another instance of YMU is already running.",
-                "YMU Already Running",
-                MB_ICONINFORMATION,
-            )
-            sys.exit(0)
+        user32.MessageBoxW(
+            0,
+            "Another instance of YMU is already running.",
+            "YMU Already Running",
+            MB_ICONINFORMATION,
+        )
+        sys.exit(0)
     except Exception as e:
         logger.error(f"Error during instance check: {e}")
         try:

@@ -195,6 +195,9 @@ user32.GetWindowThreadProcessId.argtypes = [
 ]
 user32.GetWindowThreadProcessId.restype = wintypes.DWORD
 
+user32.IsWindowVisible.argtypes = [wintypes.HWND]
+user32.IsWindowVisible.restype = wintypes.BOOL
+
 user32.IsIconic.argtypes = [wintypes.HWND]
 user32.IsIconic.restype = wintypes.BOOL
 
