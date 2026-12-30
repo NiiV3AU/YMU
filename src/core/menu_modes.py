@@ -1,7 +1,7 @@
 # menu_modes.py - Single source of truth for the two YimMenu editions.
 # Lua scripts carry no version metadata; which edition a script belongs to is
 # determined solely by the AppData directory it is read from. This module also
-# knows how to locate and launch each edition (registry keys, Steam URIs).
+# knows how to locate and launch each edition (registry keys, store URIs).
 import dataclasses
 import logging
 import os
@@ -19,13 +19,6 @@ from core.paths import (
 
 logger = logging.getLogger(__name__)
 
-# The Rockstar launcher is store-agnostic; the same Epic URI opens it and it
-# then picks the edition itself. There is no separate Epic Enhanced URI.
-EPIC_LAUNCH_URI = (
-    "com.epicgames.launcher://apps/"
-    "9d2d0eb64d5c44529cece33fe2a46482?action=launch&silent=true"
-)
-
 
 @dataclasses.dataclass(slots=True, frozen=True)
 class MenuMode:
@@ -41,6 +34,7 @@ class MenuMode:
     repo: str
     dll_name: str
     steam_uri: str
+    epic_uri: str
     registry_subkeys: tuple[str, ...]
     # Executables to launch from an install directory, in priority order.
     launch_executables: tuple[str, ...]
@@ -57,6 +51,10 @@ LEGACY = MenuMode(
     repo="Mr-X-GTA/YimMenu",
     dll_name="YimMenu.dll",
     steam_uri="steam://run/271590",
+    epic_uri=(
+        "com.epicgames.launcher://apps/"
+        "9d2d0eb64d5c44529cece33fe2a46482?action=launch&silent=true"
+    ),
     registry_subkeys=(
         r"SOFTWARE\Rockstar Games\Grand Theft Auto V",
         r"SOFTWARE\WOW6432Node\Rockstar Games\Grand Theft Auto V",
@@ -75,6 +73,13 @@ ENHANCED = MenuMode(
     repo="YimMenu/YimMenuV2",
     dll_name="YimMenuV2.dll",
     steam_uri="steam://run/3240220",
+    # Epic's documented form: namespace, item and app ID joined by an encoded colon.
+    epic_uri=(
+        "com.epicgames.launcher://apps/"
+        "b0cd075465c44f87be3b505ac04a2e46%3A"
+        "122e5e90b7b8424d930be8bc1a7e05fb%3A"
+        "8769e24080ea413b8ebca3f1b8c50951?action=launch&silent=true"
+    ),
     registry_subkeys=(
         r"SOFTWARE\Rockstar Games\GTAV Enhanced",
         r"SOFTWARE\WOW6432Node\Rockstar Games\GTAV Enhanced",

@@ -50,12 +50,22 @@ def test_launch_game_steam() -> None:
         mock_open.assert_called_once_with(mode.steam_uri)
 
 
-def test_launch_game_epic() -> None:
-    mode = get_mode("legacy")
+@pytest.mark.parametrize(
+    ("mode_key", "app_id"),
+    [
+        ("legacy", "9d2d0eb64d5c44529cece33fe2a46482"),
+        ("enhanced", "8769e24080ea413b8ebca3f1b8c50951"),
+    ],
+)
+def test_launch_game_epic_opens_the_selected_edition(
+    mode_key: str, app_id: str
+) -> None:
+    """Epic sells both editions as separate products with their own app ID."""
     with patch("webbrowser.open") as mock_open:
-        res = launch_game(LauncherKind.EPIC, mode)
-        assert "Launch command sent" in res
-        mock_open.assert_called_once()
+        res = launch_game(LauncherKind.EPIC, get_mode(mode_key))
+    assert "Launch command sent" in res
+    mock_open.assert_called_once()
+    assert mock_open.call_args.args[0].endswith(f"{app_id}?action=launch&silent=true")
 
 
 def test_launch_game_uri_returns_false_raises_runtime_error() -> None:

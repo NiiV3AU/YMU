@@ -132,7 +132,7 @@ def launch_game(
     if launcher_key == LauncherKind.STEAM:
         uri = mode.steam_uri
     elif launcher_key == LauncherKind.EPIC:
-        uri = menu_modes.EPIC_LAUNCH_URI
+        uri = mode.epic_uri
     else:
         uri = None
 
