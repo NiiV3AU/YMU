@@ -252,7 +252,7 @@ class PathsCard(SettingsCard):
 
     @Slot(object)
     def on_mode_changed(self, mode: MenuMode) -> None:
-        self.nobattleye_toggle.setEnabled(
+        self.nobattleye_toggle.setInteractive(
             mode.key not in self._active_nobattleye_toggles
         )
         self._update_nobattleye_toggle_state()
@@ -434,7 +434,7 @@ class PathsCard(SettingsCard):
 
         self._active_nobattleye_toggles.add(mode_key)
         self._nobattleye_toggle_ctx[mode_key] = checked
-        self.nobattleye_toggle.setEnabled(False)
+        self.nobattleye_toggle.setInteractive(False)
 
         started = self.worker_manager.run_exclusive(
             f"nobattleye_toggle_{mode_key}",
@@ -449,7 +449,7 @@ class PathsCard(SettingsCard):
         if not started:
             self._active_nobattleye_toggles.discard(mode_key)
             self._nobattleye_toggle_ctx.pop(mode_key, None)
-            self.nobattleye_toggle.setEnabled(True)
+            self.nobattleye_toggle.setInteractive(True)
 
     @Slot(object)
     def _on_nobattleye_toggle_finished(
@@ -460,7 +460,7 @@ class PathsCard(SettingsCard):
         self._nobattleye_toggle_ctx.pop(mode_key, None)
         curr_mode = self.get_mode()
         curr_key = getattr(curr_mode, "key", str(curr_mode))
-        self.nobattleye_toggle.setEnabled(
+        self.nobattleye_toggle.setInteractive(
             curr_key not in self._active_nobattleye_toggles
         )
         self._recheck_after_nobattleye_write()
@@ -542,7 +542,7 @@ class PathsCard(SettingsCard):
             self._nobattleye_toggle_ctx.pop(mode_key, None)
         curr_mode = self.get_mode()
         curr_key = getattr(curr_mode, "key", str(curr_mode))
-        self.nobattleye_toggle.setEnabled(
+        self.nobattleye_toggle.setInteractive(
             curr_key not in self._active_nobattleye_toggles
         )
         self._recheck_after_nobattleye_write()

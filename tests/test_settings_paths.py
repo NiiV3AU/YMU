@@ -746,3 +746,28 @@ def test_check_from_before_the_write_does_not_reset_the_switch(
         answer.set()
     qtbot.wait(100)
     assert toggle.isChecked()
+
+
+def test_switch_keeps_the_keyboard_focus_during_the_write(
+    qtbot: QtBot, two_editions, slow_write
+) -> None:
+    page, dirs, _select = two_editions
+    started, finish = slow_write
+    toggle = page.nobattleye_toggle
+    page.show()
+    page.activateWindow()
+    toggle.setFocus(Qt.FocusReason.TabFocusReason)
+    qtbot.waitUntil(toggle.hasFocus, timeout=1500)
+
+    qtbot.keyClick(toggle, Qt.Key.Key_Space)
+    qtbot.waitUntil(started.is_set, timeout=1500)
+    qtbot.keyClick(toggle, Qt.Key.Key_Space)
+    assert toggle.isChecked()
+    finish.set()
+    qtbot.waitUntil(toggle.isInteractive, timeout=1500)
+    assert toggle.hasFocus()
+
+    qtbot.keyClick(toggle, Qt.Key.Key_Space)
+    qtbot.waitUntil(
+        lambda: not (dirs["legacy"] / "commandline.txt").exists(), timeout=1500
+    )
