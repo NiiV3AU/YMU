@@ -152,7 +152,9 @@ class Worker(QRunnable):
 class WorkerManager(QObject):
     """Manages a thread pool for all background tasks."""
 
-    def __init__(self, parent: QObject | None = None, max_threads: int = 4):
+    # Up to four network tasks can hang at once: a check or a download per edition,
+    # the YMU update check and the translation refresh. Local tasks need the rest.
+    def __init__(self, parent: QObject | None = None, max_threads: int = 8):
         super().__init__(parent)
         self._pool = QThreadPool(self)
         self._pool.setMaxThreadCount(max_threads)

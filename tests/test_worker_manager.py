@@ -305,3 +305,18 @@ def test_gui_thread_running_mid_emit_does_not_drop_the_result(
     QTimer.singleShot(300, loop.quit)
     loop.exec()
     assert len(received) == 1
+
+
+def test_hanging_network_tasks_leave_threads_for_local_work(
+    app: QApplication, worker_manager: WorkerManager
+) -> None:
+    """All network tasks that can run at once must not hold up an injection."""
+    release = threading.Event()
+    local_done = threading.Event()
+    try:
+        for key in ("update_check_legacy", "download_enhanced", "ymu_update", "lang"):
+            assert worker_manager.run_exclusive(key, release.wait, 10)
+        worker_manager.run_task(local_done.set)
+        assert local_done.wait(2)
+    finally:
+        release.set()
