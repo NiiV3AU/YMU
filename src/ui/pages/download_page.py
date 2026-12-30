@@ -641,6 +641,8 @@ class DownloadPage(QWidget):
             return
 
         self._clear_download_tracking(mode_key)
+        if success:
+            self.app_bus.dll_downloaded.emit()
 
         if mode_key != self.get_mode().key:
             self._notify_other_edition(mode_key, bool(success), bool(is_verified))

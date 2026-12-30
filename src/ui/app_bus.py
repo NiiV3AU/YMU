@@ -22,6 +22,9 @@ class AppBus(QObject):
     # External change to GTA directory: notifies caches/cards to refresh paths
     gta_dir_changed = Signal()
 
+    # A menu DLL of either edition was downloaded
+    dll_downloaded = Signal()
+
     # Config persistence failure notification marshaled across threads: (key_path, error_msg)
     config_save_failed = Signal(str, str)
 

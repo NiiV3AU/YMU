@@ -1,5 +1,6 @@
 """Tests for InjectPage launch logic, semantic error handling, and mode-stale guards."""
 
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -8,6 +9,7 @@ from pytestqt.qtbot import QtBot
 
 from core import process_manager, release_service
 from core.menu_modes import get_mode
+from core.models import DownloadTaskResult
 from core.worker_manager import WorkerManager
 from ui.i18n.localization_manager import LocalizationManager
 from ui.main_window import MainWindow
@@ -409,6 +411,40 @@ def test_injection_active_signal_tracks_state(qtbot: QtBot) -> None:
     page._set_state(InjectPage.STATE_APP_RUNNING)
 
     assert states == [True, False]
+
+
+def test_finished_download_fills_an_empty_dll_selection_only(
+    qtbot: QtBot,
+    dark_theme: ThemeManager,
+    worker_manager: WorkerManager,
+    loc_manager: LocalizationManager,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The page may be open while the download ends; a chosen DLL must stay chosen."""
+    monkeypatch.setattr("ui.pages.inject_page.YMU_DLL_DIR", str(tmp_path))
+    window = MainWindow(
+        theme_manager=dark_theme,
+        worker_manager=worker_manager,
+        loc_manager=loc_manager,
+        auto_check=False,
+    )
+    qtbot.addWidget(window)
+    page = window.inject_page
+    page._update_dll_selector()
+    assert page.inject_button.text() == "No DLL found"
+
+    mode = window.current_mode
+    dll = tmp_path / mode.dll_name
+    dll.touch()
+    done = DownloadTaskResult(mode.key, success=True, is_verified=True)
+    window.download_page._handle_download_result(done)
+    assert page.dll_to_inject == str(dll)
+    assert page.inject_button.text() == f"Inject {dll.stem}"
+
+    page.dll_to_inject = "C:\\Mine.dll"
+    window.download_page._handle_download_result(done)
+    assert page.dll_to_inject == "C:\\Mine.dll"
 
 
 def test_main_window_locks_edition_switch_during_injection(

@@ -227,6 +227,7 @@ class InjectPage(QWidget):
         self.process_checker_timer.timeout.connect(self._run_process_check)
 
         self.app_bus.gta_dir_changed.connect(self._rebuild_launcher_options)
+        self.app_bus.dll_downloaded.connect(self._on_dll_downloaded)
 
     def showEvent(self, event: QShowEvent) -> None:
         """Called every time the page becomes visible."""
@@ -441,6 +442,13 @@ class InjectPage(QWidget):
                     self.STATE_APP_RUNNING if self.gta_pid else self.STATE_IDLE
                 )
         self._update_ui_for_state()
+
+    @Slot()
+    def _on_dll_downloaded(self) -> None:
+        """Fill an empty selection only: a chosen DLL must not change during an
+        injection or behind the BattlEye dialog."""
+        if self.dll_to_inject is None:
+            self._update_dll_selector()
 
     @Slot(int)
     def _on_dll_selection_changed(self, index: int) -> None:
