@@ -106,7 +106,8 @@ def is_nobattleye_enabled(gta_dir: str | None) -> bool:
         try:
             _, content = _read_commandline_once(path)
             return bool(_NOBATTLEYE_RE.search(content))
-        except OSError:
+        except (OSError, UnicodeError) as e:
+            logger.warning(f"Could not read commandline.txt: {e}")
             return False
 
 
@@ -288,7 +289,7 @@ def _apply_nobattleye(path: str, *, enable: bool) -> bool:
     if file_exists:
         try:
             enc, existing = _read_commandline_once(path)
-        except OSError as e:
+        except (OSError, UnicodeError) as e:
             logger.error(f"Could not read commandline.txt: {e}")
             return False
 

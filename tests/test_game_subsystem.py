@@ -259,6 +259,19 @@ def test_elevated_cli_rejects_oversized_commandline(tmp_path: Path) -> None:
     assert run_elevated_commandline_cli(argv) == 2
 
 
+def test_undecodable_commandline_is_left_alone(tmp_path: Path) -> None:
+    target = tmp_path / "commandline.txt"
+    raw = b"\xff\xfe" + "-width 1\r\n".encode("utf-16-le") + b"-nobattleye\r\n"
+    target.write_bytes(raw)
+    elevate = MagicMock(return_value=False)
+
+    assert is_nobattleye_enabled(str(tmp_path)) is False
+    for enable in (True, False):
+        assert not set_nobattleye_enabled(str(tmp_path), enable, elevated_func=elevate)
+    elevate.assert_not_called()
+    assert target.read_bytes() == raw
+
+
 def test_elevated_cli_reports_failure_without_write_access(tmp_path: Path) -> None:
     argv = [ELEVATED_ENABLE_FLAG, "--target", str(tmp_path / "commandline.txt")]
     with patch(
