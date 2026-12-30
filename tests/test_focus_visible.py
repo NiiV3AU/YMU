@@ -153,12 +153,34 @@ def test_clicking_another_control_releases_list_focus(
     assert _border(form.scripts) == resting
 
 
-def test_clicking_another_control_keeps_text_field_focus(
+def test_clicking_another_control_ends_text_input_first(
     qtbot: QtBot, form: Form
 ) -> None:
+    """The control that was clicked must already work with the new text."""
+    order: list[str] = []
+    form.edit.editingFinished.connect(lambda: order.append("text finished"))
+    form.button.clicked.connect(lambda: order.append("button clicked"))
     qtbot.mouseClick(form.edit, LEFT)
+    qtbot.keyClicks(form.edit, "new")
     qtbot.mouseClick(form.button, LEFT)
+    assert not form.edit.hasFocus()
+    assert order == ["text finished", "button clicked"]
+
+
+def test_text_input_survives_right_click_and_click_on_empty_space(
+    qtbot: QtBot, form: Form
+) -> None:
+    """QLineEdit passes a right press on to its parents, like a click beside it."""
+    finished: list[bool] = []
+    form.edit.editingFinished.connect(lambda: finished.append(True))
+    qtbot.mouseClick(form.edit, LEFT)
+    qtbot.keyClicks(form.edit, "new")
+    form.edit.selectAll()
+    qtbot.mousePress(form.edit, Qt.MouseButton.RightButton)
+    qtbot.mousePress(form, LEFT, pos=QPoint(2, 2))
     assert form.edit.hasFocus()
+    assert form.edit.selectedText() == form.edit.text()
+    assert finished == []
 
 
 def _license(theme: ThemeManager, loc: LocalizationManager) -> LicenseViewerDialog:

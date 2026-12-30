@@ -528,8 +528,11 @@ class FocusStealingFilter(QObject):
             self._focus_epoch += 1
             if isinstance(focused, _FOCUS_VISIBLE_WIDGETS):
                 self._set_focus_visible(focused, False)
-        elif (
-            not isinstance(focused, QLineEdit) and watched.window() is focused.window()
+        elif watched.window() is focused.window() and (
+            # A text field ends its input for another control only: a right click in
+            # the field reaches its parents as well, and must keep the selection.
+            not isinstance(focused, QLineEdit)
+            or watched.focusPolicy() != Qt.FocusPolicy.NoFocus
         ):
             focused.clearFocus()
 

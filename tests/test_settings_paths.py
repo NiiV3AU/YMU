@@ -96,6 +96,45 @@ def test_apply_valid_custom_dll(settings_page: SettingsPage, tmp_path: Path) -> 
     assert settings_page.custom_dll_edit.text() == dll_path
 
 
+def test_battleye_switch_uses_a_folder_that_was_only_pasted(
+    settings_page: SettingsPage,
+    qtbot: QtBot,
+    app,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Clicking the switch right after pasting must not write into the old folder."""
+    from core import process_manager
+    from ui.utils import FocusStealingFilter
+
+    for name in ("old", "new"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "GTA5.exe").touch()
+    written: list[str] = []
+    monkeypatch.setattr(
+        process_manager,
+        "set_nobattleye_enabled",
+        lambda gta_dir, _enabled: written.append(gta_dir) is None,
+    )
+    assert settings_page._apply_gta_dir(str(tmp_path / "old"))
+    settings_page.show()
+    settings_page.activateWindow()
+    qtbot.waitUntil(settings_page.isActiveWindow)
+
+    focus_filter = FocusStealingFilter()
+    app.installEventFilter(focus_filter)
+    try:
+        settings_page.gta_dir_edit.setFocus()
+        settings_page.gta_dir_edit.selectAll()
+        qtbot.keyClicks(settings_page.gta_dir_edit, str(tmp_path / "new"))
+        qtbot.mouseClick(settings_page.nobattleye_toggle, Qt.MouseButton.LeftButton)
+    finally:
+        app.removeEventFilter(focus_filter)
+
+    qtbot.waitUntil(lambda: bool(written))
+    assert written == [str(tmp_path / "new")]
+
+
 def test_reject_custom_dll_not_dll_extension(
     settings_page: SettingsPage, tmp_path: Path
 ) -> None:
