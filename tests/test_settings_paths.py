@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import threading
 from typing import TYPE_CHECKING
@@ -331,6 +332,32 @@ def test_legacy_only_settings_and_mode_labels(
         "https://github.com/NiiV3AU/YMU/issues/new?template=bug_report.yaml",
         "https://github.com/NiiV3AU/YMU/issues/new?template=feature_request.yaml",
     ]
+
+
+@pytest.mark.parametrize("content", [None, "{}", '{"debug": {"logs": {}}}'])
+def test_console_switch_shows_the_menu_default(
+    qtbot: QtBot,
+    dark_theme,
+    worker_manager,
+    loc_manager,
+    tmp_path: Path,
+    content: str | None,
+) -> None:
+    """YimMenu opens its console unless settings.json says otherwise."""
+    settings_file = tmp_path / "settings.json"
+    if content is not None:
+        settings_file.write_text(content, encoding="utf-8")
+    mode = dataclasses.replace(menu_modes.LEGACY, settings_file=str(settings_file))
+    page = SettingsPage(
+        theme_manager=dark_theme,
+        worker_manager=worker_manager,
+        loc_manager=loc_manager,
+        get_mode=lambda: mode,
+    )
+    qtbot.addWidget(page)
+
+    assert page.debug_console_toggle.isChecked() is True
+    assert page.auto_reload_toggle.isChecked() is False
 
 
 def test_settings_page_starts_locked_in_enhanced_mode(

@@ -277,7 +277,7 @@ class MaintenanceCard(SettingsCard):
 
         val = is_legacy and settings_manager.get_setting(
             "debug.external_console",
-            default=False,
+            default=True,  # YimMenu opens its console unless told otherwise
             settings_file=mode.settings_file,
         )
         with QSignalBlocker(self.debug_console_toggle):
