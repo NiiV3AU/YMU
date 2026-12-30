@@ -4,12 +4,13 @@ import json
 import logging
 import os
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 
 from core import config
 from core.worker_manager import WorkerManager
+from ui.i18n import localization_manager
 from ui.i18n.localization_manager import (
     LocalizationManager,
     get_localization_manager,
@@ -397,3 +398,41 @@ def test_load_local_file_protects_data_under_lock(
     lm.load_local_file()
     assert acquire_count >= 1
     assert "xx_YY" in lm.data
+
+
+def _start_with_language_file(
+    payload: dict, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> tuple[LocalizationManager, Path]:
+    local_file = tmp_path / "translations.json"
+    local_file.write_text(json.dumps(payload), encoding="utf-8")
+    monkeypatch.setattr(localization_manager, "LOCAL_FILE_PATH", str(local_file))
+    monkeypatch.setattr(
+        localization_manager, "LOCAL_FILE_BAK_PATH", f"{local_file}.bak"
+    )
+    monkeypatch.setattr(
+        localization_manager, "resource_path", lambda _p: str(tmp_path / "none")
+    )
+    return LocalizationManager(), local_file
+
+
+def test_language_file_never_replaces_embedded_english(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    payload = {"en_US": _locale(), "de_DE": _locale("Deutsch")}
+    payload["en_US"]["Common"]["Yes"] = "Old English"
+    payload["de_DE"]["Common"]["Yes"] = "Ja"
+    lm, local_file = _start_with_language_file(payload, tmp_path, monkeypatch)
+    lm.active_locale = "en_US"
+    assert lm.tr("Common.Yes") == "Yes"
+    lm.active_locale = "de_DE"
+    assert lm.tr("Common.Yes") == "Ja"
+
+    payload["en_US"]["Common"]["Yes"] = "New English"
+    response = MagicMock(status_code=200)
+    response.__enter__.return_value = response
+    response.json.return_value = payload
+    with patch.object(localization_manager, "http_get", return_value=response):
+        success, _message, restart_needed = lm._update_from_remote_worker()
+    assert success
+    assert not restart_needed
+    assert json.loads(local_file.read_text(encoding="utf-8")) == payload

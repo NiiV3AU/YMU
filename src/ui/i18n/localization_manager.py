@@ -500,6 +500,16 @@ class LocalizationManager(QObject):
                 result[key] = copy.deepcopy(val)
         return result
 
+    def _merge_translations(self, loaded: dict) -> dict:
+        """Merge a downloaded language file over the current texts, except English.
+
+        The embedded English always fits this version, while a file saved by
+        another version would bring back outdated texts.
+        """
+        return self._deep_merge(
+            self.data, {code: node for code, node in loaded.items() if code != "en_US"}
+        )
+
     def is_rtl(self, locale_code: str | None = None) -> bool:
         """Returns True if the specified or active locale is a Right-to-Left (RTL) language."""
         with self._lock:
@@ -635,7 +645,7 @@ class LocalizationManager(QObject):
                 self._quarantine_local_file(LOCAL_FILE_PATH)
                 return
             with self._lock:
-                self.data = self._deep_merge(self.data, loaded_data)
+                self.data = self._merge_translations(loaded_data)
             logger.info("Local translations.json loaded.")
         except (OSError, json.JSONDecodeError, UnicodeDecodeError) as e:
             logger.error(
@@ -721,7 +731,7 @@ class LocalizationManager(QObject):
                 with atomic_write(LOCAL_FILE_PATH, newline="\n") as f:
                     json.dump(remote_data, f, indent=4, ensure_ascii=False)
                 with self._lock:
-                    merged = self._deep_merge(self.data, remote_data)
+                    merged = self._merge_translations(remote_data)
                     already_loaded = merged == self.data
                 if already_loaded:
                     msg = self.tr(
