@@ -1,8 +1,10 @@
 """Tests for application startup invariants, compilation detection, and runtime directory cleanup."""
 
 import builtins
+import logging
 import os
 import sys
+from collections.abc import Generator
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -790,3 +792,52 @@ def test_focus_stealing_filter_click_leaves_no_ring_on_strong_focus_button(
         assert button.hasFocus() is False
     finally:
         app.removeEventFilter(flt)
+
+
+@pytest.fixture
+def release_log(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Generator[Path, None, None]:
+    """Run the real logging setup against a temporary ymu.log and undo it afterwards."""
+    import main
+
+    log_file = tmp_path / "ymu.log"
+    monkeypatch.setattr(main, "YMU_LOG_FILE_PATH", str(log_file))
+    monkeypatch.setattr(sys, "excepthook", sys.excepthook)
+    root = logging.getLogger()
+    handlers, level = root.handlers[:], root.level
+    main.setup_logging()
+    yield log_file
+    for handler in root.handlers[:]:
+        if handler not in handlers:
+            root.removeHandler(handler)
+            handler.close()
+    root.setLevel(level)
+
+
+def test_exception_in_result_callback_reaches_the_log_file(
+    qtbot, worker_manager, release_log: Path
+) -> None:
+    """The release build has no console, ymu.log is the only trace of such an error."""
+
+    def broken_callback(_result: object) -> None:
+        raise KeyError("callback failed")
+
+    worker_manager.run_task(lambda: "payload", on_finished=broken_callback)
+    qtbot.waitUntil(
+        lambda: "callback failed" in release_log.read_text(encoding="utf-8"),
+        timeout=3000,
+    )
+
+    log = release_log.read_text(encoding="utf-8")
+    assert "Unhandled exception" in log
+    assert "Traceback" in log
+    assert "in broken_callback" in log
+
+
+def test_keyboard_interrupt_keeps_the_default_hook(
+    release_log: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    sys.excepthook(KeyboardInterrupt, KeyboardInterrupt(), None)
+    assert "KeyboardInterrupt" in capsys.readouterr().err
+    assert "KeyboardInterrupt" not in release_log.read_text(encoding="utf-8")

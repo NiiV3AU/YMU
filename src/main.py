@@ -5,6 +5,7 @@ import os
 import platform
 import sys
 from logging.handlers import RotatingFileHandler
+from types import TracebackType
 from typing import Any
 
 
@@ -75,8 +76,23 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 
+def _log_unhandled_exception(
+    exc_type: type[BaseException],
+    exc: BaseException,
+    traceback: TracebackType | None,
+) -> None:
+    """Records exceptions, including those PySide reports from slots, in the log file.
+    The release build has no console, so the default hook would lose them.
+    """
+    if issubclass(exc_type, KeyboardInterrupt):
+        sys.__excepthook__(exc_type, exc, traceback)
+        return
+    logger.critical("Unhandled exception", exc_info=(exc_type, exc, traceback))
+
+
 def setup_logging() -> None:
-    """Configures application root logger with console and rotating file handlers.
+    """Configures application root logger with console and rotating file handlers
+    and routes unhandled exceptions to it.
     Safe to call multiple times (idempotent). Does not run at module import time.
     """
     root_logger = logging.getLogger()
@@ -117,6 +133,7 @@ def setup_logging() -> None:
         logger.warning(
             "Could not initialize file log handler; running with console logging only."
         )
+    sys.excepthook = _log_unhandled_exception
 
 
 def _acquire_single_instance() -> Any:
