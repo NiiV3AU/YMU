@@ -131,6 +131,57 @@ def test_check_for_updates_negative_caching() -> None:
         mock_get.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    ("rate_limited", "answer_from_yesterday"),
+    [(False, False), (False, True), (True, True)],
+)
+def test_update_check_asks_again_once_github_answers(
+    tmp_path_factory: pytest.TempPathFactory,
+    monkeypatch: pytest.MonkeyPatch,
+    rate_limited: bool,
+    answer_from_yesterday: bool,
+) -> None:
+    """Neither the network error nor an old answer from cache.json may be kept."""
+    cache_file = tmp_path_factory.mktemp("cache") / "cache.json"
+    monkeypatch.setattr(release_service, "YMU_CACHE_FILE_PATH", str(cache_file))
+    if answer_from_yesterday:
+        release_url = f"https://github.com/{update_checker.REPO}/releases/tag/x"
+        with patch("core.release_service.time.time", return_value=time.time() - 86400):
+            release_service.save_cached_release(
+                update_checker.REPO,
+                ReleaseData(update_checker.LOCAL_VERSION, release_url, "x"),
+            )
+    online = MagicMock(status_code=200, headers={})
+    online.json.return_value = {
+        "tag_name": "v99.0.0",
+        "html_url": f"https://github.com/{update_checker.REPO}/releases/tag/v99.0.0",
+    }
+
+    no_answer = (
+        MagicMock(status_code=429, headers={})
+        if rate_limited
+        else requests.ConnectionError("offline")
+    )
+
+    with patch(
+        "core.release_service.http_get", side_effect=[no_answer, online]
+    ) as mock_get:
+        first_status, _ = update_checker.check_for_updates()
+        assert update_checker.check_for_updates() == (
+            update_checker.STATUS_UPDATE_AVAILABLE,
+            "v99.0.0",
+        )
+        # The new answer is fresh, so a third click does not ask GitHub again.
+        assert update_checker.check_for_updates()[1] == "v99.0.0"
+        assert mock_get.call_count == 2
+
+    assert first_status == (
+        update_checker.STATUS_UP_TO_DATE
+        if answer_from_yesterday
+        else update_checker.STATUS_ERROR
+    )
+
+
 def test_extract_checksum_ignores_bare_hex_git_shas() -> None:
     """Checksum extraction requires explicit keywords or format; bare 64-hex commit hashes are ignored."""
     bare_hash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"

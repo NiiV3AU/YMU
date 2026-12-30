@@ -3,6 +3,8 @@ import re
 import threading
 import time
 
+import requests
+
 from core import release_service
 from core.paths import LOCAL_VERSION
 
@@ -15,7 +17,6 @@ RELEASES_URL = f"https://github.com/{REPO}/releases/latest"
 
 _update_cache: dict[str, tuple[tuple[str, str], float]] = {}
 _update_cache_lock = threading.Lock()
-CACHE_DURATION_SECONDS = 300
 ERROR_CACHE_DURATION_SECONDS = 60
 
 # --- STATUS CONSTANTS ---
@@ -117,16 +118,13 @@ def check_for_updates(
         local = parse_version_tuple(LOCAL_VERSION)
         remote = parse_version_tuple(remote_version)
 
-        result = None
+        # Not kept here: cache.json already holds a fresh answer for five minutes, and
+        # without a connection this may be an old one that the next click should replace.
         if remote > local:
-            result = (STATUS_UPDATE_AVAILABLE, remote_version)
-        elif remote == local:
-            result = (STATUS_UP_TO_DATE, remote_version)
-        else:
-            result = (STATUS_AHEAD, remote_version)
-
-        _set_cached(result, CACHE_DURATION_SECONDS, current_time)
-        return result
+            return (STATUS_UPDATE_AVAILABLE, remote_version)
+        if remote == local:
+            return (STATUS_UP_TO_DATE, remote_version)
+        return (STATUS_AHEAD, remote_version)
 
     except release_service.RateLimitException as e:
         logger.warning(f"Rate limit during YMU update check: {e}")
@@ -144,5 +142,7 @@ def check_for_updates(
             return (STATUS_ERROR, "Cancelled")
         logger.exception("Update check failed")
         err_res = (STATUS_ERROR, str(e))
-        _set_cached(err_res, ERROR_CACHE_DURATION_SECONDS, current_time)
+        # Without a connection GitHub was not asked, so the next click may try again.
+        if not isinstance(e, (requests.ConnectionError, requests.Timeout)):
+            _set_cached(err_res, ERROR_CACHE_DURATION_SECONDS, current_time)
         return err_res
