@@ -39,12 +39,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Fixed the end of a download going unnoticed when the other edition was selected in the meantime. A notification now names the edition and the result.
 - Fixed a newly selected GTA V folder not being checked while the check of the previous, slow folder was still running.
 - Fixed unexpected errors in the user interface leaving no trace. They are now written to `ymu.log`.
+- Fixed Lua scripts overwriting another script of the same name when they are enabled or disabled. YMU now leaves both files alone and names the scripts it could not move, also for the bulk actions.
+- Fixed "Epic Games" starting GTA V Legacy while Enhanced is selected.
+- Fixed a GTA V folder that belongs to the other edition being used for the `-nobattleye` switch and the custom launcher.
+- Fixed the BattlEye switch showing a wrong state when the edition changes while the file is being written, asking for administrator rights with nothing to change, and showing a raw error for an unreadable `commandline.txt`.
+- Fixed the Settings page showing the FSL, `-nobattleye`, and Lua state from the start of YMU. It now reads the files each time it is opened.
+- Fixed the external console switch showing "off" although YimMenu opens its console by default.
+- Fixed "Inject" staying disabled after the menu has unloaded itself or a new game was started.
+- Fixed the success message and auto close when the game ends during the injection, and administrator rights being blamed when the game has ended or BattlEye blocks the access.
+- Fixed a slow injection being reported as failed although the menu loads a moment later.
+- Fixed the Inject page not offering a menu that was just downloaded.
+- Fixed "How to disable" in the BattlEye warning opening a page without instructions. It now leads to the switch.
+- Fixed downloads on slow connections being cancelled after two minutes.
+- Fixed injection and file actions waiting while several network requests hang.
+- Fixed "Check for YMU Updates" repeating an old network error without asking again.
+- Fixed a second start doing nothing while the previous YMU is still closing. If another version of YMU is still open, a message now says so.
+- Fixed the language being reset when updating from 1.1.x, downloaded translations replacing newer English texts, and the restart hint disappearing after a second click on the translation refresh.
+- Fixed settings being replaced with defaults when another program blocks `config.json` at startup.
+- Fixed switches reacting to right clicks and flipping repeatedly while a key is held, and the keyboard focus leaving the BattlEye switch after use.
+- Fixed results of launches, cache cleaning, and BattlEye changes getting lost after an edition switch, repeated error messages being swallowed, and long file paths being cut off in messages.
+- Fixed the process scan filling `ymu.log` with the same lines every second.
 - Fixed startup renaming an unrelated folder called `ymu` next to `YMU.exe`. Only folders carrying the `.ymu-marker` file are cleaned up now.
 
 ### Security
 
 - GTA V and store launchers no longer inherit administrator rights when YMU runs as administrator.
-- Release builds ignore environment variables that could load foreign Qt plugins or redirect YMU's data folders, and "Show in Explorer" always starts the Windows Explorer from its absolute path.
+- Fixed `YMU.exe` running Python files with certain names, such as `fcntl.py`, that lie in the same folder.
+- Release builds ignore environment variables that could load foreign Qt plugins or OpenSSL modules or redirect YMU's data folders, and "Show in Explorer" always starts the Windows Explorer from its absolute path.
 - The elevated `-nobattleye` helper now only receives "enable" or "disable" and no longer copies a temporary file into the game folder.
 - Runtime cache cleanup and legacy DLL migration skip redirected folders (symlinks and junctions).
 - Downloads accept only the expected DLL name from GitHub release URLs, refuse redirects to plain HTTP, and ignore manipulated cache entries.
