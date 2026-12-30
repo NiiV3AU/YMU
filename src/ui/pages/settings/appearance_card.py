@@ -267,15 +267,6 @@ class AppearanceCard(SettingsCard):
             if prev_idx >= 0:
                 with QSignalBlocker(self.lang_combo):
                     self.lang_combo.setCurrentIndex(prev_idx)
-            if notify:
-                self.notify(
-                    self.loc_manager.tr("Common.Error", "Error"),
-                    self.loc_manager.tr(
-                        "Settings.Notify.SettingWriteFailed",
-                        "Failed to save setting to settings.json.",
-                    ),
-                    icon_type="error",
-                )
             return
 
         self._saved_locale = new_locale_code

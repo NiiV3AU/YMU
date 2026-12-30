@@ -190,6 +190,24 @@ def test_lua_header_action_geometry(settings_page: SettingsPage, app) -> None:
     assert b_disable.height() == 26
 
 
+def test_refused_language_change_is_reported_only_once(
+    settings_page: SettingsPage, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """MainWindow reports every failed save, so the card stays silent."""
+    card = settings_page.appearance_card
+    reports: list[object] = []
+    monkeypatch.setattr(card, "notify", lambda *args, **_kw: reports.append(args))
+    monkeypatch.setattr("core.config.YmuConfig._write_locked", lambda *_a: False)
+    get_config().save_failed.connect(lambda *args: reports.append(args))
+    before = card.lang_combo.currentIndex()
+
+    card.lang_combo.setCurrentIndex(before + 1)
+    card.flush_pending_language_change()
+
+    assert [report[0] for report in reports] == ["locale"]
+    assert card.lang_combo.currentIndex() == before
+
+
 def test_fsl_help_navigates_to_risks_page(settings_page: SettingsPage) -> None:
     """Clicking FSL Info button emits navigate_requested('risks') on AppBus."""
     from ui.app_bus import get_app_bus
