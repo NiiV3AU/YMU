@@ -10,8 +10,9 @@ import pytest
 from _harness import drain
 from PySide6.QtCore import Qt
 
-from core import menu_modes
+from core import menu_modes, process_manager
 from core.config import get_config
+from core.maintenance import FslStatus
 from ui.pages.settings_page import SettingsPage
 
 if TYPE_CHECKING:
@@ -499,8 +500,6 @@ def test_paths_card_alignment_and_nobattleye_check_race_guard(
     """PathsCard uses AlignLeading for labels, QSignalBlocker, and guards against stale toggle results."""
     from PySide6.QtCore import QSignalBlocker
 
-    from core.maintenance import FslStatus
-
     paths_card = settings_page.paths_card
     assert bool(paths_card.fsl_status_label.alignment() & Qt.AlignmentFlag.AlignLeading)
 
@@ -508,11 +507,15 @@ def test_paths_card_alignment_and_nobattleye_check_race_guard(
         paths_card.nobattleye_toggle.setChecked(True)
     paths_card._active_nobattleye_toggles.add("legacy")
 
-    paths_card._on_nobattleye_check_finished(("legacy", None, False, FslStatus.MISSING))
+    paths_card._on_nobattleye_check_finished(
+        ("legacy", None, False, FslStatus.MISSING, 0)
+    )
     assert paths_card.nobattleye_toggle.isChecked() is True
 
     paths_card._active_nobattleye_toggles.discard("legacy")
-    paths_card._on_nobattleye_check_finished(("legacy", None, False, FslStatus.MISSING))
+    paths_card._on_nobattleye_check_finished(
+        ("legacy", None, False, FslStatus.MISSING, 0)
+    )
     assert paths_card.nobattleye_toggle.isChecked() is False
 
 
@@ -560,4 +563,147 @@ def test_new_gta_dir_is_checked_while_the_old_check_still_runs(
 
     qtbot.waitUntil(slow_check_done.is_set, timeout=1500)
     qtbot.wait(50)
+    assert toggle.isChecked()
+
+
+@pytest.fixture
+def slow_write(monkeypatch: pytest.MonkeyPatch):
+    """Holds the write of commandline.txt like a UAC prompt; `started` and `finish` steer it."""
+    write = process_manager.set_nobattleye_enabled
+    started, finish = threading.Event(), threading.Event()
+
+    def blocked_write(gta_dir: str, enable: bool) -> bool:
+        started.set()
+        finish.wait(5)
+        return write(gta_dir, enable)
+
+    monkeypatch.setattr(process_manager, "set_nobattleye_enabled", blocked_write)
+    yield started, finish
+    finish.set()
+
+
+@pytest.fixture
+def two_editions(
+    qtbot: QtBot,
+    dark_theme,
+    worker_manager,
+    loc_manager,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+):
+    """A page whose edition can change, with one folder per edition."""
+    dirs = {key: tmp_path / key for key in menu_modes.MODES}
+    for directory in dirs.values():
+        directory.mkdir()
+    monkeypatch.setattr(
+        "ui.pages.settings.paths_card.get_gta_directory",
+        lambda mode: get_config().get_gta_dir() or str(dirs[mode.key]),
+    )
+    current = [menu_modes.LEGACY]
+    page = SettingsPage(
+        theme_manager=dark_theme,
+        worker_manager=worker_manager,
+        loc_manager=loc_manager,
+        get_mode=lambda: current[0],
+    )
+    qtbot.addWidget(page)
+
+    def select(mode: menu_modes.MenuMode) -> None:
+        current[0] = mode
+        page.on_mode_changed(mode)
+
+    return page, dirs, select
+
+
+def test_switch_shows_the_file_after_an_edition_change_during_the_write(
+    qtbot: QtBot, two_editions, slow_write
+) -> None:
+    page, _dirs, select = two_editions
+    started, finish = slow_write
+    toggle = page.nobattleye_toggle
+    toggle.setChecked(True)
+    qtbot.waitUntil(started.is_set, timeout=1500)
+
+    select(menu_modes.ENHANCED)
+    qtbot.waitUntil(lambda: not toggle.isChecked(), timeout=1500)
+    select(menu_modes.LEGACY)
+    qtbot.wait(50)  # the check during the write ends first and is ignored
+    finish.set()
+    qtbot.waitUntil(toggle.isChecked, timeout=1500)
+
+
+def test_switch_shows_the_new_folder_after_a_folder_change_during_the_write(
+    qtbot: QtBot, two_editions, slow_write, tmp_path: Path
+) -> None:
+    page, dirs, _select = two_editions
+    started, finish = slow_write
+    toggle = page.nobattleye_toggle
+    toggle.setChecked(True)
+    qtbot.waitUntil(started.is_set, timeout=1500)
+
+    other = tmp_path / "other"
+    other.mkdir()
+    (other / "GTA5.exe").touch()
+    assert page._apply_gta_dir(str(other))
+    qtbot.wait(50)  # the check during the write ends first and is ignored
+    finish.set()
+    qtbot.waitUntil(lambda: not toggle.isChecked(), timeout=1500)
+    assert (dirs["legacy"] / "commandline.txt").exists()
+
+
+def test_check_from_during_the_write_does_not_block_the_one_after_it(
+    qtbot: QtBot, two_editions, slow_write, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    page, _dirs, select = two_editions
+    started, finish = slow_write
+    toggle = page.nobattleye_toggle
+    toggle.setChecked(True)
+    qtbot.waitUntil(started.is_set, timeout=1500)
+    select(menu_modes.ENHANCED)
+    qtbot.waitUntil(lambda: not toggle.isChecked(), timeout=1500)
+
+    check_started, answer = threading.Event(), threading.Event()
+
+    def slow_status(_gta_dir: str) -> FslStatus:
+        check_started.set()
+        answer.wait(5)
+        return FslStatus.MISSING
+
+    monkeypatch.setattr("ui.pages.settings.paths_card.get_fsl_status", slow_status)
+    try:
+        select(menu_modes.LEGACY)
+        qtbot.waitUntil(check_started.is_set, timeout=1500)
+        finish.set()
+        qtbot.waitUntil(
+            lambda: not page.paths_card._active_nobattleye_toggles, timeout=1500
+        )
+    finally:
+        answer.set()
+    qtbot.waitUntil(toggle.isChecked, timeout=1500)
+
+
+def test_check_from_before_the_write_does_not_reset_the_switch(
+    qtbot: QtBot, two_editions, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    page, dirs, _select = two_editions
+    # A second check is refused as long as the first one of the new page is open.
+    qtbot.waitUntil(lambda: bool(page.fsl_status_label.text()), timeout=1500)
+    check_started, answer = threading.Event(), threading.Event()
+
+    def slow_status(_gta_dir: str) -> FslStatus:
+        check_started.set()
+        answer.wait(5)
+        return FslStatus.MISSING
+
+    monkeypatch.setattr("ui.pages.settings.paths_card.get_fsl_status", slow_status)
+    toggle = page.nobattleye_toggle
+    try:
+        page.paths_card._update_nobattleye_toggle_state()
+        qtbot.waitUntil(check_started.is_set, timeout=1500)
+        toggle.setChecked(True)
+        qtbot.waitUntil((dirs["legacy"] / "commandline.txt").exists, timeout=1500)
+        qtbot.wait(50)
+    finally:
+        answer.set()
+    qtbot.wait(100)
     assert toggle.isChecked()

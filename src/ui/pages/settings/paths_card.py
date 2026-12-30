@@ -64,6 +64,7 @@ class PathsCard(SettingsCard):
         )
         self._nobattleye_toggle_ctx: dict[str, bool] = {}
         self._active_nobattleye_toggles: set[str] = set()
+        self._nobattleye_writes = 0
 
         config = get_config()
         link_button_colors = {
@@ -461,6 +462,7 @@ class PathsCard(SettingsCard):
         self.nobattleye_toggle.setEnabled(
             curr_key not in self._active_nobattleye_toggles
         )
+        self._recheck_after_nobattleye_write()
         if curr_key != mode_key:
             return
         if not gta_dir:
@@ -538,9 +540,9 @@ class PathsCard(SettingsCard):
         self.nobattleye_toggle.setEnabled(
             curr_key not in self._active_nobattleye_toggles
         )
+        self._recheck_after_nobattleye_write()
         if mode_key and curr_key != mode_key:
             return
-        self._update_nobattleye_toggle_state()
         self.notify(
             self.loc_manager.tr("Common.Error", "Error"),
             str(actual_error),
@@ -549,28 +551,35 @@ class PathsCard(SettingsCard):
 
     @staticmethod
     def _fetch_nobattleye_state(
-        mode_key: str, mode_val: MenuMode, custom_dir: str | None
-    ) -> tuple[str, str | None, bool, FslStatus]:
+        mode_key: str, mode_val: MenuMode, custom_dir: str | None, writes: int
+    ) -> tuple[str, str | None, bool, FslStatus, int]:
         gta_dir = get_gta_directory(mode_val)
         is_enabled = (
             process_manager.is_nobattleye_enabled(gta_dir) if gta_dir else False
         )
         status = get_fsl_status(gta_dir)
-        return mode_key, custom_dir, is_enabled, status
+        return mode_key, custom_dir, is_enabled, status, writes
+
+    def _recheck_after_nobattleye_write(self) -> None:
+        """Reads the file again: a check that ran during the write was ignored or
+        saw the old content, and the edition or folder may have changed."""
+        self._nobattleye_writes += 1
+        self._update_nobattleye_toggle_state()
 
     def _update_nobattleye_toggle_state(self) -> None:
         mode_val = self.get_mode()
         mode_key = getattr(mode_val, "key", str(mode_val))
         custom_dir = get_config().get_gta_dir()
 
-        # The folder is part of the key: a slow check of the previous folder
-        # must not swallow the check of the new one.
+        # The folder and the write count are part of the key: a slow check of the
+        # previous folder or content must not swallow the new check.
         self.worker_manager.run_exclusive(
-            f"nobattleye_check_{mode_key}_{custom_dir}",
+            f"nobattleye_check_{mode_key}_{custom_dir}_{self._nobattleye_writes}",
             self._fetch_nobattleye_state,
             mode_key,
             mode_val,
             custom_dir,
+            self._nobattleye_writes,
             context=TaskContext(mode_key=mode_key),
             on_finished=self._on_nobattleye_check_finished,
             on_error=self._on_task_error,
@@ -578,9 +587,11 @@ class PathsCard(SettingsCard):
 
     @Slot(object)
     def _on_nobattleye_check_finished(
-        self, result: tuple[str, str | None, bool, FslStatus]
+        self, result: tuple[str, str | None, bool, FslStatus, int]
     ) -> None:
-        mode_key, custom_dir, is_enabled, status = result
+        mode_key, custom_dir, is_enabled, status, writes = result
+        if writes != self._nobattleye_writes:
+            return
         curr_mode = self.get_mode()
         curr_key = getattr(curr_mode, "key", str(curr_mode))
         if curr_key == mode_key and custom_dir == get_config().get_gta_dir():
