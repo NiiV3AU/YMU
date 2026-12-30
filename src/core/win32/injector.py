@@ -44,6 +44,7 @@ class InjectionFailureReason(StrEnum):
     PROCESS_GONE = "process_gone"
     MODULE_NOT_FOUND = "module_not_found"
     MODULE_NOT_LOADED = "module_not_loaded"
+    VERIFICATION_FAILED = "verification_failed"
     UNKNOWN = "unknown"
 
 
@@ -141,11 +142,11 @@ def _native_inject(pid: int, dll_path: str) -> None:
         )
         if stage == "WaitForSingleObject":
             raise InjectionError(
-                "unknown",
+                "verification_failed",
                 f"Remote loader thread {result_val} timed out after {REMOTE_THREAD_WAIT_MS}ms for PID {pid}",
             )
         raise InjectionError(
-            "unknown",
+            "verification_failed",
             f"Remote loader thread {result_val} still active for PID {pid}",
         )
 
@@ -433,10 +434,14 @@ def inject_dll(
             # GetExitCodeThread truncates 64-bit HMODULEs to 32 bits; if ASLR
             # maps the DLL with zero low-32 bits, confirm via module snapshot
             # before treating STATUS_REMOTE_NULL as a failed library load.
-            if exc.reason == "module_not_found" and _run_verify(0.0) is True:
+            # A loader thread that timed out may have loaded the DLL as well.
+            if (
+                exc.reason in ("module_not_found", "verification_failed")
+                and _run_verify(0.0) is True
+            ):
                 logger.info(
-                    f"Remote thread exit code was 0, but '{os.path.basename(dll_path)}' "
-                    f"is verified loaded in PID {pid} (64-bit HMODULE low-32-bit zero)."
+                    f"Remote loader reported '{exc}', but '{os.path.basename(dll_path)}' "
+                    f"is verified loaded in PID {pid}."
                 )
                 return True
             raise

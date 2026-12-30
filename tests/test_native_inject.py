@@ -89,7 +89,7 @@ class TestNativeInject:
         assert ctx.value.reason == "module_not_found"
         assert ctx.value.detail == "YimMenu.dll"
 
-    def test_wait_timeout_raises_unknown(self) -> None:
+    def test_wait_timeout_raises_verification_failed(self) -> None:
         with (
             patch.object(
                 _ymu_inject,
@@ -104,11 +104,11 @@ class TestNativeInject:
             pytest.raises(process_manager.InjectionError) as ctx,
         ):
             _native_inject(1234, "C:\\test\\YimMenu.dll")
-        assert ctx.value.reason == "unknown"
+        assert ctx.value.reason == "verification_failed"
         assert "timed out" in ctx.value.detail
         assert "4242" in ctx.value.detail
 
-    def test_wait_still_active_raises_unknown(self) -> None:
+    def test_wait_still_active_raises_verification_failed(self) -> None:
         with (
             patch.object(
                 _ymu_inject,
@@ -123,7 +123,7 @@ class TestNativeInject:
             pytest.raises(process_manager.InjectionError) as ctx,
         ):
             _native_inject(1234, "C:\\test\\YimMenu.dll")
-        assert ctx.value.reason == "unknown"
+        assert ctx.value.reason == "verification_failed"
         assert "still active" in ctx.value.detail
         assert "4242" in ctx.value.detail
 
@@ -426,6 +426,7 @@ def _inject_into_fake_target(
         None,
         PermissionError("VirtualAllocEx failed"),
         injector.InjectionError("module_not_found", "YimMenu.dll"),
+        injector.InjectionError("verification_failed", "timed out"),
     ],
 )
 @pytest.mark.parametrize("exit_code", [0, 1])
@@ -449,6 +450,19 @@ def test_inject_dll_keeps_real_permission_error(tmp_path: Path) -> None:
             native=PermissionError("OpenProcess failed"),
             loaded=None,
         )
+
+
+def test_inject_dll_checks_the_module_after_a_loader_timeout(tmp_path: Path) -> None:
+    """A slow loader is a success when the DLL is in memory, otherwise unconfirmed."""
+    timeout = injector.InjectionError("verification_failed", "timed out")
+    assert _inject_into_fake_target(
+        tmp_path, exit_code=STILL_ACTIVE, native=timeout, loaded=True
+    )
+    with pytest.raises(injector.InjectionError) as ctx:
+        _inject_into_fake_target(
+            tmp_path, exit_code=STILL_ACTIVE, native=timeout, loaded=False
+        )
+    assert ctx.value.reason == "verification_failed"
 
 
 def test_is_dll_loaded_in_process_clamps_dynamic_module_growth() -> None:
