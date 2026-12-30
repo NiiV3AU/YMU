@@ -18,7 +18,7 @@ from PySide6.QtWidgets import (
 
 from core import release_service
 from core.config import get_config
-from core.menu_modes import MenuMode
+from core.menu_modes import MODES, MenuMode
 from core.models import (
     ContextualError,
     DownloadTaskResult,
@@ -221,6 +221,8 @@ class DownloadPage(QWidget):
             return
 
         self.is_download_ready = False
+        self._pending_uptodate_mode_key = None
+        self.download_button.reset_progress()
 
         self.status_label.setText(
             self.loc_manager.tr("Download.Status.Checking", "Checking for updates...")
@@ -448,6 +450,12 @@ class DownloadPage(QWidget):
                 f"Discarding stale download error for '{err_mode_key}'; "
                 f"active mode is '{self.get_mode().key}'."
             )
+            if err_seq is None:
+                self._notify(
+                    MODES[err_mode_key].display_name,
+                    self._error_text(actual_error),
+                    icon_type="error",
+                )
             return
 
         self.is_download_ready = False
@@ -462,6 +470,13 @@ class DownloadPage(QWidget):
         )
         self.download_button.setEnabled(True)
 
+        self._notify(
+            self.loc_manager.tr("Common.Error", "Error"),
+            self._error_text(actual_error),
+            icon_type="error",
+        )
+
+    def _error_text(self, actual_error: Exception) -> str:
         if isinstance(actual_error, release_service.RateLimitException):
             if actual_error.wait_minutes:
                 err_msg = self.loc_manager.tr(
@@ -483,24 +498,21 @@ class DownloadPage(QWidget):
                 "Download.Error.SecurityError",
                 "Security verification failed: {0}",
             ).format(actual_error)
-        elif isinstance(actual_error, requests.RequestException):
+        elif isinstance(actual_error, requests.RequestException) and not isinstance(
+            actual_error, (requests.HTTPError, requests.JSONDecodeError)
+        ):
             err_msg = self.loc_manager.tr(
                 "Download.Error.NetworkError",
                 "Network error while contacting GitHub. Please check your internet connection and try again.",
             )
-        elif isinstance(actual_error, ValueError):
+        elif isinstance(actual_error, (requests.RequestException, ValueError)):
             err_msg = self.loc_manager.tr(
                 "Download.Error.InvalidResponse",
                 "Received an invalid response from GitHub. Please try again later.",
             )
         else:
             err_msg = f"{self.loc_manager.tr('Download.Notify.CheckFailed', 'Failed to check for updates')}: {actual_error}"
-
-        self._notify(
-            self.loc_manager.tr("Common.Error", "Error"),
-            err_msg,
-            icon_type="error",
-        )
+        return err_msg
 
     def start_download(self):
         """Starts the download process."""
@@ -631,7 +643,7 @@ class DownloadPage(QWidget):
         self._clear_download_tracking(mode_key)
 
         if mode_key != self.get_mode().key:
-            logger.info(f"Discarding stale download result for '{mode_key}'.")
+            self._notify_other_edition(mode_key, bool(success), bool(is_verified))
             return
 
         if success:
@@ -676,8 +688,7 @@ class DownloadPage(QWidget):
             self._notify(
                 self.loc_manager.tr("Download.Notify.FailedTitle", "Download Failed"),
                 self.loc_manager.tr(
-                    "Download.Notify.FailedMsg",
-                    "Verification failed. Please check the logs.",
+                    "Download.Status.Failed", "Download failed. Check logs."
                 ),
                 icon_type="error",
             )
@@ -688,9 +699,25 @@ class DownloadPage(QWidget):
             )
             self.download_button.setEnabled(True)
             self.download_button.setText(
-                self.loc_manager.tr("Download.Btn.Update", "Update")
+                self.loc_manager.tr("Download.Btn.Retry", "Retry Check")
             )
-            self.is_download_ready = True
+            self.is_download_ready = False
+
+    def _notify_other_edition(
+        self, mode_key: str, success: bool, is_verified: bool
+    ) -> None:
+        """The page shows the selected edition, so the other one only gets a toast."""
+        if not success:
+            text = self.loc_manager.tr("Download.Status.Failed")
+        elif is_verified:
+            text = self.loc_manager.tr("Download.Status.Success")
+        else:
+            text = self.loc_manager.tr("Download.Status.SuccessUnverified")
+        self._notify(
+            MODES[mode_key].display_name,
+            text,
+            icon_type="success" if success else "error",
+        )
 
     @Slot()
     def _on_download_success_timer(self) -> None:
@@ -698,7 +725,7 @@ class DownloadPage(QWidget):
 
     def _set_to_uptodate_state(self, mode_key: str | None = None):
         """Helper method to set the final UI state."""
-        if mode_key is not None and mode_key != self.get_mode().key:
+        if mode_key != self.get_mode().key:
             logger.info(
                 f"Discarding stale up-to-date timer for '{mode_key}'; "
                 f"active mode is '{self.get_mode().key}'."

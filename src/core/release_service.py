@@ -205,6 +205,23 @@ def touch_cached_release(repo: str) -> None:
             _write_cache(cache)
 
 
+def forget_cached_release(download_url: str) -> None:
+    """Drop cached release data that a finished download has proven outdated."""
+    with _cache_lock:
+        cache = _read_cache()
+        outdated = [
+            repo
+            for repo, entry in cache.items()
+            if isinstance(entry, dict)
+            and isinstance(entry.get("release_data"), dict)
+            and entry["release_data"].get("download_url") == download_url
+        ]
+        for repo in outdated:
+            del cache[repo]
+        if outdated:
+            _write_cache(cache)
+
+
 _DLL_HASHES_KEY = "dll_hashes"
 
 
@@ -880,6 +897,7 @@ def download_and_verify_release(
         return (False, False)
     except SecurityException as e:
         logger.critical(f"SECURITY WARNING: {e}")
+        forget_cached_release(release_data.download_url)
         return (False, False)
     finally:
         if tmp_path is not None:
