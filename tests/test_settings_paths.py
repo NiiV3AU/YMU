@@ -398,6 +398,21 @@ def test_lua_refresh_button_animates_across_refresh(
     )
 
 
+def test_reopened_page_shows_files_changed_outside_of_ymu(
+    qtbot: QtBot, two_editions
+) -> None:
+    page, dirs, _select = two_editions
+    page.show()
+    qtbot.waitUntil(lambda: "Not found" in page.fsl_status_label.text(), timeout=1500)
+    page.hide()
+
+    (dirs["legacy"] / "WINMM.dll").touch()
+    (dirs["legacy"] / "commandline.txt").write_text("-nobattleye\n", encoding="utf-8")
+    page.show()
+    qtbot.waitUntil(page.nobattleye_toggle.isChecked, timeout=1500)
+    assert "Detected" in page.fsl_status_label.text()
+
+
 def test_lua_transfer_prevents_duplicate_rows_and_runs_bulk_toggle_async(
     qtbot: QtBot,
     settings_page: SettingsPage,

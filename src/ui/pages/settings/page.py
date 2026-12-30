@@ -22,6 +22,8 @@ from ui.styles.tokens import SPACE_MD
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from PySide6.QtGui import QShowEvent
+
     from core.menu_modes import MenuMode
     from core.worker_manager import WorkerManager
     from ui.app_bus import AppBus
@@ -133,6 +135,11 @@ class SettingsPage(QWidget):
         self._setup_compatibility_proxies()
 
         # Initial non-animated load
+        self.sync_all_from_disk()
+
+    def showEvent(self, event: QShowEvent) -> None:
+        """Files may have changed outside of YMU since the page was last visible."""
+        super().showEvent(event)
         self.sync_all_from_disk()
 
     def _setup_compatibility_proxies(self) -> None:
