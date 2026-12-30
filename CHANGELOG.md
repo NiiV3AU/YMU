@@ -35,6 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Shortened the freeze while switching themes by about a quarter.
 - Fixed the green focus border staying on dropdowns, Lua lists, and license texts after a mouse click. It now appears for keyboard focus only, and clicking another control releases a clicked list.
 - Fixed the black hover background of the arrow buttons in the Lua lists, and matched the license text background to the About dialog.
+- Fixed "Update" failing again and again after GitHub had replaced the release in the meantime. YMU now checks for the current release before it retries.
+- Fixed every failed download being reported as a failed verification, even without a network connection or with a full disk.
+- Fixed the end of a download going unnoticed when the other edition was selected in the meantime. A notification now names the edition and the result.
+- Fixed a newly selected GTA V folder not being checked while the check of the previous, slow folder was still running.
+- Fixed unexpected errors in the user interface leaving no trace. They are now written to `ymu.log`.
 - Fixed startup renaming an unrelated folder called `ymu` next to `YMU.exe`. Only folders carrying the `.ymu-marker` file are cleaned up now.
 
 ### Security
