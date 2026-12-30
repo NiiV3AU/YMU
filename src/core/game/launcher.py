@@ -3,7 +3,6 @@
 import logging
 import os
 import threading
-import webbrowser
 from enum import StrEnum
 from typing import TYPE_CHECKING
 
@@ -78,18 +77,12 @@ def get_gta_directory(mode: "MenuMode | None" = None) -> str | None:
     return None
 
 
-def _start_executable(path: str) -> None:
+def _open_target(target: str) -> None:
+    """Start an executable or open a store URI without passing on elevated rights."""
     if is_admin():
-        open_via_shell(path)
+        open_via_shell(target)
     else:
-        os.startfile(path)
-
-
-def _open_store_uri(uri: str) -> bool:
-    if is_admin():
-        open_via_shell(uri)
-        return True
-    return webbrowser.open(uri)
+        os.startfile(target)
 
 
 def start_game_from_dir(path: str, mode: "MenuMode") -> str:
@@ -111,7 +104,7 @@ def start_game_from_dir(path: str, mode: "MenuMode") -> str:
         logger.error(f"Executable not found at '{path}'")
         raise FileNotFoundError("no_exe_found", path)
     try:
-        _start_executable(executable_path)
+        _open_target(executable_path)
         return "Success"
     except OSError as e:
         logger.exception(f"Failed to start {executable_path}")
@@ -138,15 +131,10 @@ def launch_game(
 
     if uri:
         try:
-            opened = _open_store_uri(uri)
-        except Exception as e:
+            _open_target(uri)
+        except OSError as e:
             logger.exception(f"Failed to open URI for {launcher_key}")
-            raise RuntimeError(f"Could not send command to {launcher_key}.") from e
-        if not opened:
-            logger.error(
-                f"webbrowser.open returned False when opening URI for '{launcher_key}'."
-            )
-            raise RuntimeError(f"Could not send command to {launcher_key}.")
+            raise RuntimeError("launch_failed") from e
         logger.info(f"Successfully sent launch command to '{launcher_key}'.")
         return f"Launch command sent to {launcher_key}."
 

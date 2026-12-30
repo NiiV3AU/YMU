@@ -44,7 +44,7 @@ def test_launcher_kinds() -> None:
 
 def test_launch_game_steam() -> None:
     mode = get_mode("legacy")
-    with patch("webbrowser.open") as mock_open:
+    with patch("os.startfile") as mock_open:
         res = launch_game(LauncherKind.STEAM, mode)
         assert "Launch command sent" in res
         mock_open.assert_called_once_with(mode.steam_uri)
@@ -61,21 +61,26 @@ def test_launch_game_epic_opens_the_selected_edition(
     mode_key: str, app_id: str
 ) -> None:
     """Epic sells both editions as separate products with their own app ID."""
-    with patch("webbrowser.open") as mock_open:
+    with patch("os.startfile") as mock_open:
         res = launch_game(LauncherKind.EPIC, get_mode(mode_key))
     assert "Launch command sent" in res
     mock_open.assert_called_once()
     assert mock_open.call_args.args[0].endswith(f"{app_id}?action=launch&silent=true")
 
 
-def test_launch_game_uri_returns_false_raises_runtime_error() -> None:
-    """When webbrowser.open returns False, launch_game must raise RuntimeError instead of reporting success."""
-    mode = get_mode("legacy")
+def test_store_uri_that_cannot_be_opened_reports_launch_failed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No web browser may take over a store link that Windows refuses to open."""
+    monkeypatch.setenv("BROWSER", "C:\\Tools\\browser.exe")
     with (
-        patch("webbrowser.open", return_value=False),
-        pytest.raises(RuntimeError, match="Could not send command to steam"),
+        patch("os.startfile", side_effect=OSError(1155, "No application")) as mock_open,
+        patch("subprocess.Popen") as mock_popen,
+        pytest.raises(RuntimeError, match=r"^launch_failed$"),
     ):
-        launch_game(LauncherKind.STEAM, mode)
+        launch_game(LauncherKind.STEAM, get_mode("legacy"))
+    mock_open.assert_called_once()
+    mock_popen.assert_not_called()
 
 
 def test_launch_game_custom_missing_dir() -> None:
@@ -112,14 +117,12 @@ def test_elevated_ymu_launches_game_and_store_through_shell(
 
     with (
         patch("os.startfile") as mock_start,
-        patch("webbrowser.open") as mock_open_uri,
         patch("core.win32.process.subprocess.Popen") as mock_popen,
     ):
         assert start_game_from_dir(str(tmp_path), mode) == "Success"
         launch_game(LauncherKind.STEAM, mode)
 
     mock_start.assert_not_called()
-    mock_open_uri.assert_not_called()
     targets = [call.args[0] for call in mock_popen.call_args_list]
     assert targets == [
         f'"{explorer_path()}" "{exe_file}"',
