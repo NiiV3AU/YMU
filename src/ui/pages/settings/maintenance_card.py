@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 from core import settings as settings_manager
 from core import update_checker
 from core.maintenance import clear_menu_caches
+from core.menu_modes import MODES
 from core.paths import YMU_APPDATA_DIR, icon
 from ui.pages.settings.base_card import SettingsCard
 from ui.styles.tokens import DARK_PALETTE, LIGHT_PALETTE
@@ -342,15 +343,17 @@ class MaintenanceCard(SettingsCard):
     def _on_reset_caches_finished(self, result: tuple[str, int, list[str]]) -> None:
         mode_key, count, _ = result
         curr_mode = self.get_mode()
+        edition = ""
         if getattr(curr_mode, "key", str(curr_mode)) != mode_key:
-            return
+            edition = MODES[mode_key].display_name
         if count > 0:
             msg = self.loc_manager.tr(
                 "Settings.Notify.CachesClearedMsg",
                 "{0} cache file(s) cleared successfully.",
             ).format(count)
             self.notify(
-                self.loc_manager.tr(
+                edition
+                or self.loc_manager.tr(
                     "Settings.Notify.CachesClearedTitle", "Caches Cleared"
                 ),
                 msg,
@@ -358,7 +361,7 @@ class MaintenanceCard(SettingsCard):
             )
         else:
             self.notify(
-                self.loc_manager.tr("Common.Info", "Information"),
+                edition or self.loc_manager.tr("Common.Info", "Information"),
                 self.loc_manager.tr(
                     "Settings.Notify.NoCachesMsg", "No cache files found to clear."
                 ),

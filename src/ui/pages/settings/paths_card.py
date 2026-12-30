@@ -17,6 +17,7 @@ from core import process_manager
 from core.config import get_config
 from core.game.launcher import get_gta_directory, invalidate_gta_dir_cache
 from core.maintenance import FslStatus, get_fsl_status
+from core.menu_modes import MODES
 from core.models import ContextualError, TaskContext
 from core.paths import icon
 from ui.pages.settings.base_card import SettingsCard
@@ -463,13 +464,14 @@ class PathsCard(SettingsCard):
             curr_key not in self._active_nobattleye_toggles
         )
         self._recheck_after_nobattleye_write()
-        if curr_key != mode_key:
-            return
+        is_current = curr_key == mode_key
+        edition = "" if is_current else MODES[mode_key].display_name
         if not gta_dir:
-            with QSignalBlocker(self.nobattleye_toggle):
-                self.nobattleye_toggle.setChecked(False)
+            if is_current:
+                with QSignalBlocker(self.nobattleye_toggle):
+                    self.nobattleye_toggle.setChecked(False)
             self.notify(
-                self.loc_manager.tr("Common.Error", "Error"),
+                edition or self.loc_manager.tr("Common.Error", "Error"),
                 self.loc_manager.tr(
                     "Settings.Notify.NoGtaDirFound",
                     "Could not find your GTA V directory. Please browse and select your GTA V install folder first.",
@@ -481,7 +483,8 @@ class PathsCard(SettingsCard):
         if success:
             if checked:
                 self.notify(
-                    self.loc_manager.tr(
+                    edition
+                    or self.loc_manager.tr(
                         "Settings.Notify.BattlEyeDisabledTitle",
                         "BattlEye Disabled",
                     ),
@@ -493,7 +496,8 @@ class PathsCard(SettingsCard):
                 )
             else:
                 self.notify(
-                    self.loc_manager.tr(
+                    edition
+                    or self.loc_manager.tr(
                         "Settings.Notify.BattlEyeRestoredTitle",
                         "BattlEye Restored",
                     ),
@@ -504,18 +508,19 @@ class PathsCard(SettingsCard):
                     icon_type="info",
                 )
         else:
-            with QSignalBlocker(self.nobattleye_toggle):
-                self.nobattleye_toggle.setChecked(current_state)
+            if is_current:
+                with QSignalBlocker(self.nobattleye_toggle):
+                    self.nobattleye_toggle.setChecked(current_state)
             action_text = None
             action_cb = None
-            if not process_manager.is_admin():
+            if is_current and not process_manager.is_admin():
                 action_text = self.loc_manager.tr(
                     "Common.RestartAdmin", "Restart as Admin"
                 )
                 action_cb = restart_as_admin
 
             self.notify(
-                self.loc_manager.tr("Common.Error", "Error"),
+                edition or self.loc_manager.tr("Common.Error", "Error"),
                 self.loc_manager.tr(
                     "Settings.Paths.ErrorWriteCommandline",
                     "Could not modify commandline.txt. Please check file permissions or run as Administrator.",
@@ -541,10 +546,11 @@ class PathsCard(SettingsCard):
             curr_key not in self._active_nobattleye_toggles
         )
         self._recheck_after_nobattleye_write()
+        title = self.loc_manager.tr("Common.Error", "Error")
         if mode_key and curr_key != mode_key:
-            return
+            title = MODES[mode_key].display_name
         self.notify(
-            self.loc_manager.tr("Common.Error", "Error"),
+            title,
             str(actual_error),
             icon_type="error",
         )

@@ -534,6 +534,30 @@ def test_paths_card_alignment_and_nobattleye_check_race_guard(
     assert paths_card.nobattleye_toggle.isChecked() is False
 
 
+def test_outcome_of_the_other_edition_is_reported_without_an_action(
+    two_editions,
+) -> None:
+    from ui.app_bus import get_app_bus
+
+    page, _dirs, select = two_editions
+    select(menu_modes.ENHANCED)
+    toasts: list[tuple] = []
+    get_app_bus().notify_requested.connect(lambda *args: toasts.append(args))
+
+    page.paths_card._on_nobattleye_toggle_finished(
+        ("legacy", True, "C:\\G", False, False)
+    )
+    page.paths_card._on_nobattleye_toggle_finished(
+        ("legacy", True, "C:\\G", True, True)
+    )
+    page.maintenance_card._on_reset_caches_finished(("legacy", 3, []))
+
+    assert [toast[0] for toast in toasts] == [menu_modes.LEGACY.display_name] * 3
+    assert [toast[2] for toast in toasts] == ["error", "success", "success"]
+    assert all(toast[4] is None for toast in toasts)
+    assert not page.nobattleye_toggle.isChecked()
+
+
 def test_new_gta_dir_is_checked_while_the_old_check_still_runs(
     qtbot: QtBot,
     settings_page: SettingsPage,

@@ -1155,6 +1155,12 @@ class InjectPage(QWidget):
                 self._set_state(
                     self.STATE_APP_RUNNING if self.gta_pid else self.STATE_IDLE
                 )
+            if not isinstance(actual_error, process_manager.InjectionError):
+                self._notify(
+                    menu_modes.get_mode(err_mode).display_name,
+                    self._launch_error_message(actual_error) or str(actual_error),
+                    icon_type="error",
+                )
             return
 
         logger.error(f"A task failed in the background: {actual_error}")

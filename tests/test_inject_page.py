@@ -228,6 +228,19 @@ def test_on_task_error_processes_matching_mode_error(
         mock_notify.assert_called_once()
 
 
+def test_failed_launch_of_the_other_edition_is_reported(qtbot: QtBot) -> None:
+    from core.models import ContextualError
+
+    page = _create_mock_inject_page(qtbot)
+    error = ContextualError(RuntimeError("launch_failed"), mode_key="enhanced")
+    with patch.object(page, "_notify") as mock_notify:
+        page.on_task_error(error)
+    title, message = mock_notify.call_args.args
+    assert title == get_mode("enhanced").display_name
+    assert "Error launching game" in message
+    assert "action_text" not in mock_notify.call_args.kwargs
+
+
 def test_process_check_detects_already_injected_dll_and_grays_out_button(
     qtbot: QtBot,
 ) -> None:
