@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from typing import TYPE_CHECKING
 
 import pytest
@@ -478,13 +479,56 @@ def test_paths_card_alignment_and_nobattleye_check_race_guard(
         paths_card.nobattleye_toggle.setChecked(True)
     paths_card._active_nobattleye_toggles.add("legacy")
 
-    paths_card._on_nobattleye_check_finished(
-        ("legacy", "C:\\GTA5", False, FslStatus.MISSING)
-    )
+    paths_card._on_nobattleye_check_finished(("legacy", None, False, FslStatus.MISSING))
     assert paths_card.nobattleye_toggle.isChecked() is True
 
     paths_card._active_nobattleye_toggles.discard("legacy")
-    paths_card._on_nobattleye_check_finished(
-        ("legacy", "C:\\GTA5", False, FslStatus.MISSING)
-    )
+    paths_card._on_nobattleye_check_finished(("legacy", None, False, FslStatus.MISSING))
     assert paths_card.nobattleye_toggle.isChecked() is False
+
+
+def test_new_gta_dir_is_checked_while_the_old_check_still_runs(
+    qtbot: QtBot,
+    settings_page: SettingsPage,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A slow folder, such as a dead network share, must not hide the state of the new one."""
+    slow_dir, new_dir = tmp_path / "slow", tmp_path / "new"
+    for directory in (slow_dir, new_dir):
+        directory.mkdir()
+        (directory / "GTA5.exe").touch()
+
+    slow_check_started, answer = threading.Event(), threading.Event()
+    slow_check_done = threading.Event()
+
+    def is_nobattleye_enabled(gta_dir: str) -> bool:
+        if gta_dir != str(slow_dir):
+            return True
+        slow_check_started.set()
+        answer.wait(5)
+        slow_check_done.set()
+        return False
+
+    monkeypatch.setattr(
+        "ui.pages.settings.paths_card.get_gta_directory",
+        lambda _mode: get_config().get_gta_dir(),
+    )
+    monkeypatch.setattr(
+        "ui.pages.settings.paths_card.process_manager.is_nobattleye_enabled",
+        is_nobattleye_enabled,
+    )
+    toggle = settings_page.paths_card.nobattleye_toggle
+    try:
+        assert settings_page._apply_gta_dir(str(slow_dir))
+        qtbot.waitUntil(slow_check_started.is_set, timeout=1500)
+        assert not toggle.isChecked()
+
+        assert settings_page._apply_gta_dir(str(new_dir))
+        qtbot.waitUntil(toggle.isChecked, timeout=1500)
+    finally:
+        answer.set()
+
+    qtbot.waitUntil(slow_check_done.is_set, timeout=1500)
+    qtbot.wait(50)
+    assert toggle.isChecked()

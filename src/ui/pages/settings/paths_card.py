@@ -549,24 +549,28 @@ class PathsCard(SettingsCard):
 
     @staticmethod
     def _fetch_nobattleye_state(
-        mode_key: str, mode_val: MenuMode
+        mode_key: str, mode_val: MenuMode, custom_dir: str | None
     ) -> tuple[str, str | None, bool, FslStatus]:
         gta_dir = get_gta_directory(mode_val)
         is_enabled = (
             process_manager.is_nobattleye_enabled(gta_dir) if gta_dir else False
         )
         status = get_fsl_status(gta_dir)
-        return mode_key, gta_dir, is_enabled, status
+        return mode_key, custom_dir, is_enabled, status
 
     def _update_nobattleye_toggle_state(self) -> None:
         mode_val = self.get_mode()
         mode_key = getattr(mode_val, "key", str(mode_val))
+        custom_dir = get_config().get_gta_dir()
 
+        # The folder is part of the key: a slow check of the previous folder
+        # must not swallow the check of the new one.
         self.worker_manager.run_exclusive(
-            f"nobattleye_check_{mode_key}",
+            f"nobattleye_check_{mode_key}_{custom_dir}",
             self._fetch_nobattleye_state,
             mode_key,
             mode_val,
+            custom_dir,
             context=TaskContext(mode_key=mode_key),
             on_finished=self._on_nobattleye_check_finished,
             on_error=self._on_task_error,
@@ -576,10 +580,10 @@ class PathsCard(SettingsCard):
     def _on_nobattleye_check_finished(
         self, result: tuple[str, str | None, bool, FslStatus]
     ) -> None:
-        mode_key, _gta_dir, is_enabled, status = result
+        mode_key, custom_dir, is_enabled, status = result
         curr_mode = self.get_mode()
         curr_key = getattr(curr_mode, "key", str(curr_mode))
-        if curr_key == mode_key:
+        if curr_key == mode_key and custom_dir == get_config().get_gta_dir():
             if mode_key not in self._active_nobattleye_toggles:
                 with QSignalBlocker(self.nobattleye_toggle):
                     self.nobattleye_toggle.setChecked(is_enabled)
