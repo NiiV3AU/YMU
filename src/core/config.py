@@ -8,6 +8,7 @@ import logging
 import os
 import shutil
 import threading
+import time
 from typing import TYPE_CHECKING, Any
 
 from core.atomic_file import atomic_write
@@ -19,6 +20,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 CONFIG_VERSION = 2
+
+_READ_ATTEMPTS = 5
+_READ_RETRY_SECONDS = 0.1
 
 DEFAULTS = {
     "config_version": CONFIG_VERSION,
@@ -79,20 +83,43 @@ class YmuConfig:
         self._lock = threading.RLock()
         self.changed = ConfigSignal()
         self.save_failed = ConfigSignal()
-        self._data = self._load()
+        # True while another program blocks the file. The defaults in memory must
+        # not replace the settings in it, so nothing is saved until it was read.
+        self._unread = False
+        self._data = self._load(_READ_ATTEMPTS)
 
     # --- loading / migration ---
 
-    def _load(self) -> dict:
-        data = None
-        sanitized = False
-        if os.path.exists(self._path):
+    def _read_file(self, attempts: int) -> Any:
+        """Reads the file and waits a moment while another program blocks it."""
+        while True:
+            attempts -= 1
             try:
                 with open(self._path, encoding="utf-8-sig") as f:
-                    data = json.load(f)
+                    return json.load(f)
+            except OSError:
+                if attempts <= 0:
+                    raise
+            time.sleep(_READ_RETRY_SECONDS)
+
+    def _load(self, attempts: int) -> dict:
+        data = None
+        sanitized = False
+        self._unread = False
+        if os.path.exists(self._path):
+            try:
+                data = self._read_file(attempts)
                 if not isinstance(data, dict):
                     raise TypeError("config root is not a JSON object")
-            except (OSError, json.JSONDecodeError, TypeError, UnicodeDecodeError) as e:
+            except OSError as e:
+                logger.error(f"Config file cannot be opened ({e}). Using defaults.")
+                try:
+                    # Works without read access, but not while the file is in use.
+                    os.replace(self._path, self._path + ".bak")
+                except OSError:
+                    self._unread = True
+                    return copy.deepcopy(DEFAULTS)
+            except (json.JSONDecodeError, TypeError, UnicodeDecodeError) as e:
                 logger.error(f"Config file unreadable ({e}). Backing up and resetting.")
                 self._backup_corrupt_file()
                 data = None
@@ -223,6 +250,8 @@ class YmuConfig:
         """Writes a (nested) setting and persists atomically."""
         err_msg = ""
         with self._lock:
+            if self._unread:
+                self._data = self._load(attempts=1)
             backup_data = copy.deepcopy(self._data)
             keys = key_path.split(".")
             d = self._data
@@ -231,7 +260,7 @@ class YmuConfig:
                     d[key] = {}
                 d = d[key]
             d[keys[-1]] = value
-            success = self._write_locked(self._data)
+            success = not self._unread and self._write_locked(self._data)
             if not success:
                 self._data = backup_data
                 err_msg = f"Failed to persist setting '{key_path}' to disk."

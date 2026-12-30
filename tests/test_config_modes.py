@@ -1,9 +1,11 @@
 """Unit tests for YMU configuration (core/config.py), settings.py, and MenuMode definitions (core/menu_modes.py)."""
 
+import builtins
 import json
 import os
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -553,3 +555,89 @@ def test_settings_cache_is_bounded_and_rejects_non_serializable_values(
     assert settings.set_setting("bad", object(), settings_file=target) is False
     assert settings.get_setting("idx", settings_file=target) == 0
     assert [p.name for p in tmp_path.iterdir() if p.name.endswith(".tmp")] == []
+
+
+_STORED_CONFIG = {
+    "theme": "light",
+    "locale": "de_DE",
+    "paths": {"gta_dir": "D:\\Games\\GTAV"},
+}
+
+
+class _BlockedFile:
+    """Lets open() fail for one file like another program without file sharing does."""
+
+    def __init__(self, path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        self.failures_left = 0
+        real_open, real_replace = builtins.open, os.replace
+
+        def fake_open(file: Any, *args: Any, **kwargs: Any) -> Any:
+            if self.failures_left > 0 and str(file) == str(path):
+                self.failures_left -= 1
+                raise PermissionError(13, "Permission denied", str(path))
+            return real_open(file, *args, **kwargs)
+
+        def fake_replace(src: Any, dst: Any) -> None:
+            if self.failures_left > 0 and str(path) in (str(src), str(dst)):
+                raise PermissionError(13, "Permission denied", str(path))
+            real_replace(src, dst)
+
+        monkeypatch.setattr(builtins, "open", fake_open)
+        monkeypatch.setattr(os, "replace", fake_replace)
+        monkeypatch.setattr("core.config._READ_RETRY_SECONDS", 0)
+
+
+def test_config_blocked_for_a_moment_is_still_loaded(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A read error at startup is retried and never treated as a damaged file."""
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(_STORED_CONFIG), encoding="utf-8")
+    _BlockedFile(path, monkeypatch).failures_left = 2
+
+    cfg = YmuConfig(str(path))
+
+    assert (cfg.get_theme(), cfg.get_locale()) == ("light", "de_DE")
+    assert not os.path.exists(f"{path}.bak")
+
+
+def test_blocked_config_is_never_overwritten_with_defaults(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """While the file is blocked nothing is saved. Later changes keep the stored values."""
+    path = tmp_path / "config.json"
+    content = json.dumps(_STORED_CONFIG)
+    path.write_text(content, encoding="utf-8")
+    blocked = _BlockedFile(path, monkeypatch)
+    blocked.failures_left = 1000
+
+    cfg = YmuConfig(str(path))
+    assert cfg.get_theme() == "dark"
+    assert not cfg.set("inject.auto_close", True)
+    assert not cfg.get_auto_close()
+    assert path.read_bytes().decode() == content
+
+    blocked.failures_left = 0
+    assert cfg.set("inject.auto_close", True)
+    stored = json.loads(path.read_text(encoding="utf-8"))
+    assert stored["inject"]["auto_close"] is True
+    assert stored["locale"] == "de_DE"
+    assert stored["paths"]["gta_dir"] == "D:\\Games\\GTAV"
+
+
+def test_config_without_read_permission_is_kept_as_backup(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A file that stays unreadable but is not in use moves to .bak, so saving works again."""
+    path = tmp_path / "config.json"
+    content = json.dumps(_STORED_CONFIG)
+    path.write_text(content, encoding="utf-8")
+
+    def unreadable(_self: YmuConfig, _attempts: int) -> None:
+        raise PermissionError(13, "Permission denied", str(path))
+
+    monkeypatch.setattr(YmuConfig, "_read_file", unreadable)
+    cfg = YmuConfig(str(path))
+
+    assert (tmp_path / "config.json.bak").read_text(encoding="utf-8") == content
+    assert cfg.set("theme", "light")
