@@ -209,23 +209,25 @@ def test_migrate_legacy_dll_dir_ignores_junctions(
     assert (target / "YimMenu.dll").is_file() is moved
 
 
-def test_strip_qt_env_keeps_only_scaling_in_release_builds(
+def test_strip_loader_env_keeps_only_scaling_in_release_builds(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setenv("QT_QPA_PLATFORM_PLUGIN_PATH", "C:\\Planted")
     monkeypatch.setenv("QT_PLUGIN_PATH", "C:\\Planted")
     monkeypatch.setenv("QML2_IMPORT_PATH", "C:\\Planted")
+    monkeypatch.setenv("OPENSSL_CONF", "C:\\Planted\\openssl.cnf")
+    monkeypatch.setenv("OPENSSL_MODULES", "C:\\Planted")
     monkeypatch.setenv("QT_SCALE_FACTOR", "1.5")
 
-    paths.strip_qt_env()
+    paths.strip_loader_env()
     assert os.environ["QT_PLUGIN_PATH"] == "C:\\Planted"
 
     with (
         patch.dict(os.environ),
         patch.object(paths, "is_compiled", return_value=True),
     ):
-        paths.strip_qt_env()
-        left = {k for k in os.environ if k.startswith(("QT_", "QML"))}
+        paths.strip_loader_env()
+        left = {k for k in os.environ if k.startswith(("QT_", "QML", "OPENSSL_"))}
     assert left == {"QT_SCALE_FACTOR"}
 
 
@@ -355,7 +357,7 @@ def test_main_single_elevated_cli_helper_and_app_metadata() -> None:
     main_path = Path(__file__).resolve().parent.parent / "src" / "main.py"
     source = main_path.read_text(encoding="utf-8")
     assert source.count("run_elevated_commandline_cli(") == 1
-    assert source.index("    _strip_qt_env()\n") < source.index("from PySide6")
+    assert source.index("    _strip_loader_env()\n") < source.index("from PySide6")
     assert 'setOrganizationName("YMU")' in source
     assert 'setApplicationName("YimMenuUpdater")' in source
     assert "setApplicationVersion(LOCAL_VERSION)" in source

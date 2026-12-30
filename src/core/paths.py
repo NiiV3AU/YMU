@@ -161,18 +161,18 @@ _ALLOWED_QT_ENV = frozenset(
 )
 
 
-def strip_qt_env() -> None:
-    """Drops Qt variables except display scaling in release builds.
+def strip_loader_env() -> None:
+    """Drops OpenSSL and Qt variables except display scaling in release builds.
 
-    Qt loads plugins from directories named in its environment, so a persistent
-    user variable could otherwise place foreign code into an elevated YMU.
-    Must run before PySide6 is imported.
+    Qt loads plugins and OpenSSL loads providers named in their environment, so a
+    persistent user variable could otherwise place foreign code into an elevated YMU.
+    Must run before PySide6 and requests are imported.
     """
     if not is_compiled():
         return
     for key in list(os.environ):
         name = key.upper()
-        if name.startswith(("QT_", "QML")) and name not in _ALLOWED_QT_ENV:
+        if name.startswith(("QT_", "QML", "OPENSSL_")) and name not in _ALLOWED_QT_ENV:
             del os.environ[key]
 
 

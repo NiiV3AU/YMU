@@ -9,11 +9,11 @@ from types import TracebackType
 from typing import Any
 
 
-def _strip_qt_env() -> None:
-    """Removes plugin-loading Qt variables before importing Qt."""
-    from core.paths import strip_qt_env
+def _strip_loader_env() -> None:
+    """Removes variables that make Qt or OpenSSL load code before importing them."""
+    from core.paths import strip_loader_env
 
-    strip_qt_env()
+    strip_loader_env()
 
 
 def _maybe_run_elevated_cli() -> None:
@@ -27,7 +27,7 @@ def _maybe_run_elevated_cli() -> None:
 
 if __name__ == "__main__":
     _maybe_run_elevated_cli()
-    _strip_qt_env()
+    _strip_loader_env()
 
 from PySide6.QtCore import QAbstractNativeEventFilter, Qt, QTimer
 from PySide6.QtGui import QFontDatabase
