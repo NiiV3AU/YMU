@@ -220,3 +220,34 @@ def test_http_get_reports_429_without_waiting_for_retry_after() -> None:
     assert response.headers["Retry-After"] == "5"
     assert len(hits) == 1
     assert time.monotonic() - start < 3
+
+
+def test_silent_github_api_is_asked_twice_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """A dead connection must not hold the update check for four timeouts."""
+    count = 0
+    release = threading.Event()
+
+    class SilentHandler(http.server.BaseHTTPRequestHandler):
+        def do_GET(self) -> None:
+            nonlocal count
+            count += 1
+            release.wait(10)
+
+        def log_message(self, *args: object) -> None:
+            return
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), SilentHandler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    session = get_session()
+    session.mount("http://", session.get_adapter("https://api.github.com/repos/"))
+    try:
+        with pytest.raises(requests.exceptions.ConnectionError):
+            http_get(f"http://127.0.0.1:{server.server_address[1]}/", timeout=0.2)
+    finally:
+        release.set()
+        server.shutdown()
+        server.server_close()
+    assert count == 2

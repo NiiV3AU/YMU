@@ -120,6 +120,11 @@ def _get_session_and_close_event() -> tuple[requests.Session, threading.Event]:
             max_retries=retries,
         )
         session.mount("https://", adapter)
+        # A user waits for these answers. A dead connection must not cost four timeouts.
+        session.mount(
+            "https://api.github.com/",
+            HTTPAdapter(max_retries=retries.new(connect=1, read=1)),
+        )
         # Without this adapter requests refuses plain HTTP, including redirects to it.
         session.adapters.pop("http://", None)
         _shared_session = session
