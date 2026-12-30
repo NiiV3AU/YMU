@@ -57,6 +57,15 @@ def test_workflow_nuitka_flags() -> None:
     assert "--nofollow-import-to=PySide6.QtNetwork" in content
 
 
+def test_builds_do_not_import_from_the_exe_folder() -> None:
+    """Without safe_path a file such as fcntl.py next to YMU.exe runs, also elevated."""
+    for path in (".github/workflows/ymu_manual_release.yaml", "README.md"):
+        with open(os.path.join(REPO_ROOT, path), encoding="utf-8") as f:
+            commands = [line for line in f if "-m nuitka --onefile" in line]
+        assert commands, path
+        assert all("--python-flag=safe_path" in line for line in commands), path
+
+
 def test_no_forbidden_dependencies() -> None:
     """pyproject.toml must not depend on pyinjector, psutil, or pywin32."""
     pyproject_path = os.path.join(REPO_ROOT, "pyproject.toml")

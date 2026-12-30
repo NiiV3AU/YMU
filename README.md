@@ -169,7 +169,7 @@ The tests run offscreen in a temporary data folder. They never touch your YMU se
 This project uses **Nuitka** to create a high-performance, compact executable. From the project root, run:
 
 ```bash
-uv run python -m nuitka --onefile --onefile-tempdir-spec="{CACHE_DIR}/{COMPANY}/{PRODUCT}/{VERSION}" --standalone --enable-plugin=pyside6 --noinclude-setuptools-mode=nofollow --windows-icon-from-ico=src/assets/icons/ymu.ico --include-data-dir=src/assets=assets --include-data-dir=src/ui/styles=ui/styles --windows-console-mode=disable --assume-yes-for-downloads --company-name="YMU" --product-name="YMU" --file-version="1.2.1" --product-version="1.2.1" --output-dir=dist --output-filename=YMU.exe src/main.py
+uv run python -m nuitka --onefile --python-flag=safe_path --onefile-tempdir-spec="{CACHE_DIR}/{COMPANY}/{PRODUCT}/{VERSION}" --standalone --enable-plugin=pyside6 --noinclude-setuptools-mode=nofollow --windows-icon-from-ico=src/assets/icons/ymu.ico --include-data-dir=src/assets=assets --include-data-dir=src/ui/styles=ui/styles --windows-console-mode=disable --assume-yes-for-downloads --company-name="YMU" --product-name="YMU" --file-version="1.2.1" --product-version="1.2.1" --output-dir=dist --output-filename=YMU.exe src/main.py
 ```
 
 This creates `YMU.exe` in the `dist` folder.
